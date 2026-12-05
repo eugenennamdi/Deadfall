@@ -49,12 +49,16 @@ interface WalletControlProps {
   isOperator?: boolean;
   onApproveOperator?: () => void;
   approvingOperator?: boolean;
+  modalOpen?: boolean;
+  onModalOpenChange?: (open: boolean) => void;
 }
 
 export function WalletControl({
   isOperator,
   onApproveOperator,
   approvingOperator,
+  modalOpen: controlledOpen,
+  onModalOpenChange,
 }: WalletControlProps) {
   const { address, isConnected, connector: activeConnector } = useAccount();
   const chainId = useChainId();
@@ -68,7 +72,12 @@ export function WalletControl({
     query: { enabled: Boolean(isConnected && address) },
   });
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const modalOpen = controlledOpen ?? internalOpen;
+  const setModalOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onModalOpenChange?.(next);
+  };
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [connectingUid, setConnectingUid] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -111,18 +120,17 @@ export function WalletControl({
   if (!isConnected) {
     return (
       <>
-        <Button
-          variant="emerald"
-          size="md"
+        <button
+          type="button"
           onClick={() => {
             sfx.click();
             setModalOpen(true);
           }}
-          className="pl-2.5 pr-3.5"
+          className="chamfer-sm inline-flex h-8 items-center gap-1.5 bg-emerald-400 px-3 font-display text-[11px] font-bold tracking-[0.12em] text-slate-950 uppercase shadow-[0_0_24px_-6px_rgba(16,185,129,0.75)] transition-[transform,background-color] duration-150 hover:bg-emerald-300 active:scale-[0.96]"
         >
-          <PlugsConnected weight="bold" className="h-4 w-4" />
-          Connect Wallet
-        </Button>
+          <PlugsConnected weight="bold" className="h-3.5 w-3.5" />
+          CONNECT
+        </button>
 
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
           <DialogContent className="max-w-md">

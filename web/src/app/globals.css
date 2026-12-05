@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
 @theme {
+  --font-display: "Chakra Petch", "Space Grotesk Variable", system-ui, sans-serif;
   --font-sans: "Space Grotesk Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
-  --color-obsidian: #06080d;
-  --color-surface: #0e131d;
-  --color-surface-elevated: #141c2a;
-  --color-amber-tactical: #f59e0b;
+  --color-obsidian: #05070b;
+  --color-surface: #0b0f18;
+  --color-surface-elevated: #121826;
+  --color-amber-tactical: #f5b800;
   --color-crimson-trap: #ef4444;
   --color-emerald-core: #10b981;
   --color-cyan-acl: #38bdf8;
@@ -21,7 +22,7 @@
 
 html,
 body {
-  background-color: #06080d;
+  background-color: #05070b;
   color: #f1f5f9;
   min-height: 100dvh;
   overflow-x: hidden;
@@ -29,33 +30,70 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Multi-layered obsidian arena atmosphere with eased radial glow (zero banding) */
-.tactical-grid-bg {
-  background-image:
-    radial-gradient(
-      900px 540px at 50% -60px,
-      rgba(16, 185, 129, 0.11) 0%,
-      rgba(16, 185, 129, 0.045) 36%,
-      rgba(56, 189, 248, 0.02) 64%,
-      transparent 100%
-    ),
-    radial-gradient(
-      700px 460px at 85% 95%,
-      rgba(245, 158, 11, 0.05) 0%,
-      transparent 70%
-    ),
-    linear-gradient(rgba(255, 255, 255, 0.024) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+.font-display {
+  font-family: var(--font-display);
 }
 
-.fog-tile-pattern {
+/* Deep obsidian vault atmosphere with tactical vignette + hairline coordinate grid */
+.tactical-world-bg {
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(16, 185, 129, 0.08), transparent 65%),
+    radial-gradient(ellipse 65% 50% at 50% 100%, rgba(245, 184, 0, 0.055), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+/* AAA Military / Cyber-Heist 45-degree chamfered corner cuts (CODM / GTA / Valorant) */
+.chamfer-sm {
+  clip-path: polygon(
+    7px 0%,
+    100% 0%,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    0% 100%,
+    0% 7px
+  );
+}
+
+.chamfer-md {
+  clip-path: polygon(
+    12px 0%,
+    100% 0%,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0% 100%,
+    0% 12px
+  );
+}
+
+.chamfer-cta {
+  clip-path: polygon(
+    14px 0%,
+    100% 0%,
+    calc(100% - 14px) 100%,
+    0% 100%
+  );
+}
+
+/* Subtle diagonal armor hatch for encrypted vault plates */
+.armor-hatch {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.018),
-    rgba(255, 255, 255, 0.018) 5px,
-    transparent 5px,
-    transparent 11px
+    rgba(255, 255, 255, 0.022),
+    rgba(255, 255, 255, 0.022) 4px,
+    transparent 4px,
+    transparent 10px
+  );
+}
+
+.hazard-bar {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(245, 184, 0, 0.18),
+    rgba(245, 184, 0, 0.18) 8px,
+    transparent 8px,
+    transparent 16px
   );
 }
 
@@ -63,7 +101,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Hardware-accelerated Radix & Emil Kowalski entrance / exit choreography */
+/* Hardware-accelerated Radix & Emil Kowalski choreography */
 @keyframes df-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -160,28 +198,27 @@ body {
 
 @keyframes df-shake {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  20% { transform: translate3d(-5px, 2px, 0); }
-  40% { transform: translate3d(5px, -2px, 0); }
-  60% { transform: translate3d(-3px, -1px, 0); }
-  80% { transform: translate3d(3px, 1px, 0); }
+  18% { transform: translate3d(-7px, 3px, 0); }
+  36% { transform: translate3d(7px, -3px, 0); }
+  54% { transform: translate3d(-4px, -2px, 0); }
+  72% { transform: translate3d(4px, 2px, 0); }
 }
 
 .animate-scanline {
-  animation: df-scanline 2.2s linear infinite;
+  animation: df-scanline 2.1s linear infinite;
 }
 
 .animate-conduit-flow {
-  animation: df-conduit-flow 0.9s linear infinite;
+  animation: df-conduit-flow 0.75s linear infinite;
 }
 
 .animate-trap-shake {
-  animation: df-shake 340ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: df-shake 360ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* Pointer-gated hover lifts — touch devices never get stuck hover states */
 @media (hover: hover) and (pointer: fine) {
   .tactical-tile-hover:hover {
-    transform: translateY(-1px);
+    transform: translateY(-1.5px);
   }
 }
 

@@ -219,15 +219,15 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(360px,1.15fr)_minmax(340px,0.85fr)]">
       {/* Left: Armored Blueprint Matrix */}
-      <section className="rounded-2xl bg-[#0B0F18] p-2 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset,0_28px_80px_-20px_rgba(0,0,0,0.9)]">
-        <div className="flex h-full flex-col gap-4 rounded-[12px] bg-[#0F1522] p-5">
+      <section className="chamfer-md bg-[#0B0F18]/92 p-5 shadow-[0_0_0_1px_rgba(255,255,255,0.09)_inset,0_28px_80px_-20px_rgba(0,0,0,0.9)]">
+        <div className="flex h-full flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300 shadow-[0_0_0_1px_rgba(245,158,11,0.35)_inset]">
+              <div className="chamfer-sm flex h-8 w-8 items-center justify-center bg-amber-400/18 text-amber-300 shadow-[0_0_0_1px_rgba(245,184,0,0.4)_inset]">
                 <Hammer weight="bold" className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="font-sans text-lg font-bold tracking-[-0.02em] text-white">
+                <h2 className="font-display text-lg font-bold tracking-[0.1em] text-white uppercase">
                   ARCHITECT STUDIO
                 </h2>
                 <p className="font-mono text-[10px] text-slate-400">
@@ -237,7 +237,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
             </div>
 
             {/* Sliding Mode Switch */}
-            <div className="flex items-center gap-1 rounded-xl bg-[#0A0E16] p-1 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset]">
+            <div className="chamfer-sm flex items-center gap-1 bg-[#06090F] p-1 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset]">
               {(
                 [
                   { id: "architect", label: "ARCHITECT", icon: Cube },
@@ -254,7 +254,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       if (!active) sfx.click();
                       setMode(m.id);
                     }}
-                    className={`relative inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 font-mono text-[10px] font-bold tracking-wider transition-colors duration-150 ${
+                    className={`relative inline-flex h-7 items-center gap-1.5 px-2.5 font-display text-[10px] font-bold tracking-[0.12em] uppercase transition-colors duration-150 ${
                       active ? "text-white" : "text-slate-500 hover:text-slate-300"
                     }`}
                   >
@@ -262,10 +262,10 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       <motion.span
                         layoutId="studio-mode-pill"
                         transition={{ type: "spring", duration: 0.3, bounce: 0.14 }}
-                        className={`absolute inset-0 rounded-lg ${
+                        className={`chamfer-sm absolute inset-0 ${
                           m.id === "architect"
-                            ? "bg-amber-400/18 shadow-[0_0_0_1px_rgba(245,158,11,0.4)_inset]"
-                            : "bg-sky-400/18 shadow-[0_0_0_1px_rgba(56,189,248,0.4)_inset]"
+                            ? "bg-amber-400/20 shadow-[0_0_0_1px_rgba(245,184,0,0.45)_inset]"
+                            : "bg-sky-400/20 shadow-[0_0_0_1px_rgba(56,189,248,0.45)_inset]"
                         }`}
                       />
                     )}
@@ -329,8 +329,8 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
               </div>
             )}
 
-            <div className="relative aspect-square w-full rounded-2xl bg-[#090D16] p-2.5 shadow-[0_0_0_1px_rgba(255,255,255,0.1)_inset,0_24px_60px_-14px_rgba(0,0,0,0.95)]">
-              <div className="pointer-events-none absolute inset-[25.5%] z-10 rounded-xl border border-dashed border-emerald-400/35" />
+            <div className="chamfer-md relative aspect-square w-full bg-[#080C14] p-2.5 shadow-[0_0_0_1px_rgba(255,255,255,0.1)_inset,0_24px_60px_-14px_rgba(0,0,0,0.95)]">
+              <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-emerald-400/40" />
               <div className="grid h-full w-full grid-cols-4 grid-rows-4 gap-2">
                 {Array.from({ length: 16 }, (_, tile) => {
                   const inner = isInnerTile(tile);
@@ -338,20 +338,20 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                   const isTrap = mode === "architect" && trapTiles.includes(tile);
 
                   let cls =
-                    "bg-[#121825] shadow-[0_1px_0_0_rgba(255,255,255,0.05)_inset,0_0_0_1px_rgba(255,255,255,0.07)_inset] hover:bg-[#172032]";
+                    "bg-gradient-to-b from-[#151C2B] to-[#0D121D] shadow-[0_1px_0_0_rgba(255,255,255,0.06)_inset,0_0_0_1px_rgba(255,255,255,0.07)_inset] hover:from-[#1B2438]";
                   if (mode === "genesis") {
                     cls = inner
-                      ? "bg-sky-500/10 shadow-[0_0_0_1px_rgba(56,189,248,0.25)_inset] fog-tile-pattern"
-                      : "bg-[#111724] shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset] fog-tile-pattern";
+                      ? "bg-sky-500/10 shadow-[0_0_0_1px_rgba(56,189,248,0.28)_inset] armor-hatch"
+                      : "bg-[#111724] shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset] armor-hatch";
                   } else if (isCore) {
                     cls =
-                      "bg-emerald-500/20 shadow-[0_0_0_1.5px_rgba(16,185,129,0.85)_inset,0_0_24px_-6px_rgba(16,185,129,0.5)]";
+                      "bg-gradient-to-b from-emerald-500/28 to-emerald-950/60 shadow-[0_0_0_1.5px_rgba(16,185,129,0.85)_inset,0_0_24px_-6px_rgba(16,185,129,0.5)]";
                   } else if (isTrap) {
                     cls =
-                      "bg-rose-500/20 shadow-[0_0_0_1.5px_rgba(244,63,94,0.85)_inset,0_0_20px_-6px_rgba(244,63,94,0.45)]";
+                      "bg-gradient-to-b from-rose-500/24 to-rose-950/55 shadow-[0_0_0_1.5px_rgba(244,63,94,0.85)_inset,0_0_20px_-6px_rgba(244,63,94,0.45)]";
                   } else if (brush === "core" && inner) {
                     cls =
-                      "bg-emerald-500/6 shadow-[0_0_0_1px_rgba(16,185,129,0.35)_inset] hover:bg-emerald-500/15";
+                      "bg-emerald-500/8 shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset] hover:bg-emerald-500/18";
                   }
 
                   return (
@@ -360,7 +360,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       type="button"
                       disabled={mode === "genesis"}
                       onClick={() => handleTileClick(tile)}
-                      className={`tactical-tile-hover relative flex flex-col items-center justify-center rounded-[10px] transition-[transform,background-color,box-shadow] duration-150 ${cls} ${
+                      className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 focus:outline-none ${cls} ${
                         mode === "architect" ? "cursor-pointer active:scale-[0.95]" : "cursor-default"
                       }`}
                     >
@@ -395,10 +395,10 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
       </section>
 
       {/* Right: Stakes & Deployment Deck */}
-      <section className="rounded-2xl bg-[#0B0F18] p-2 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset,0_20px_60px_-20px_rgba(0,0,0,0.9)]">
-        <div className="flex h-full flex-col justify-between gap-5 rounded-[12px] bg-[#101623] p-5 shadow-[0_1px_0_0_rgba(255,255,255,0.05)_inset]">
+      <section className="chamfer-md bg-[#0B0F18]/92 p-5 shadow-[0_0_0_1px_rgba(255,255,255,0.09)_inset,0_20px_60px_-20px_rgba(0,0,0,0.9)]">
+        <div className="flex h-full flex-col justify-between gap-5">
           <div className="flex flex-col gap-4">
-            <h3 className="font-mono text-xs font-bold tracking-[0.14em] text-slate-100 uppercase">
+            <h3 className="font-display text-sm font-bold tracking-[0.14em] text-slate-100 uppercase">
               Vault Economics & Encryption
             </h3>
 
@@ -470,12 +470,15 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
             </div>
           </div>
 
-          <Button
-            variant={mode === "genesis" ? "sky" : "amber"}
-            size="lg"
+          <button
+            type="button"
             onClick={handleDeployVault}
             disabled={!isConnected || wrongChain || !contractsReady || submitting}
-            className="w-full"
+            className={`chamfer-cta flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold tracking-[0.14em] uppercase transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] disabled:opacity-45 ${
+              mode === "genesis"
+                ? "bg-sky-400 text-slate-950 hover:bg-sky-300"
+                : "bg-[#F5B800] text-slate-950 hover:bg-[#FFC926]"
+            }`}
           >
             {submitting ? (
               <SpinnerGap className="h-4 w-4 animate-spin" />
@@ -485,13 +488,13 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
               <LockKey weight="bold" className="h-4 w-4" />
             )}
             {!isConnected
-              ? "Connect Wallet to Deploy"
+              ? "CONNECT WALLET TO DEPLOY"
               : wrongChain
-                ? "Switch to Sepolia"
+                ? "SWITCH TO SEPOLIA"
                 : mode === "genesis"
-                  ? "Spawn Genesis Vault (On-Chain RNG)"
-                  : "Encrypt Board & Deploy Architect Vault"}
-          </Button>
+                  ? "SPAWN GENESIS VAULT (RNG)"
+                  : "ENCRYPT & DEPLOY VAULT"}
+          </button>
         </div>
       </section>
     </div>

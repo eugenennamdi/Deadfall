@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useAccount } from "wagmi";
+import { toast } from "sonner";
+import { ArenaBackdropCanvas } from "@/components/ArenaBackdropCanvas";
 import { TopBar } from "@/components/TopBar";
 import { VaultLobby } from "@/components/VaultLobby";
 import { BreachBoard } from "@/components/BreachBoard";
@@ -16,14 +18,28 @@ import {
   useVaultList,
   type RaidRecordData,
 } from "@/hooks/useDeadfallData";
+import {
+  createInitialSimVaults,
+  executeSimRaid,
+  type SimRaidRecord,
+  type SimVault,
+} from "@/lib/simEngine";
 
 export function DeadfallTerminal() {
   const { address } = useAccount();
+  const [playMode, setPlayMode] = useState<"sepolia" | "sim">("sepolia");
   const [activeTab, setActiveTab] = useState<"breach" | "architect">("breach");
   const [selectedVaultId, setSelectedVaultId] = useState<number | null>(null);
   const [xrayOpen, setXrayOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [shieldAccent, setShieldAccent] = useState(false);
   const [auditWinningRaid, setAuditWinningRaid] = useState<RaidRecordData | undefined>(undefined);
+
+  // Instant Sim Range local state
+  const [simVaults, setSimVaults] = useState<SimVault[]>(() => createInitialSimVaults());
+  const [selectedSimId, setSelectedSimId] = useState<number>(0);
+  const [simBalance, setSimBalance] = useState<number>(500);
 
   const { data: vaults = [], isLoading: vaultsLoading } = useVaultList();
 
@@ -39,6 +55,11 @@ export function DeadfallTerminal() {
     [vaults, selectedVaultId],
   );
 
+  const selectedSimVault = useMemo(
+    () => simVaults.find((v) => v.id === selectedSimId) ?? simVaults[0]!,
+    [simVaults, selectedSimId],
+  );
+
   const { data: vaultHandles } = useVaultHandles(selectedVault ? selectedVault.id : null);
   const { data: myRaids = [] } = useMyVaultRaids(
     selectedVault ? selectedVault.id : null,
@@ -51,59 +72,123 @@ export function DeadfallTerminal() {
     setAuditOpen(true);
   }
 
-  return (
-    <div className="flex min-h-[100dvh] flex-col">
-      <TopBar
-        xrayOpen={xrayOpen}
-        onToggleXray={() => setXrayOpen((v) => !v)}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-      />
+  function handleExecuteSimRaid(
+    steps: number[],
+    useShield: boolean,
+  ): SimRaidRecord | { error: string } {
+    const res = executeSimRaid(selectedSimVault, steps, useShield, simBalance);
+    if ("error" in res) return res;
+    setSimVaults((prev) =>
+      prev.map((v) => (v.id === res.nextVault.id ? res.nextVault : v)),
+    );
+    setSimBalance(res.nextBalance);
+    return res.record;
+  }
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-3.5 px-4 py-3.5 sm:px-6">
-        {/* Compact Tactical Mission Selector Rail */}
-        <VaultLobby
-          vaults={vaults}
-          isLoading={vaultsLoading}
-          selectedVaultId={selectedVaultId}
-          walletAddress={address}
-          onSelectVault={(id) => {
-            setSelectedVaultId(id);
-            setActiveTab("breach");
+  function handleResetSim() {
+    setSimVaults(createInitialSimVaults());
+    setSelectedSimId(0);
+    setSimBalance(500);
+    toast.success("Fresh encrypted Sim Range boards generated!");
+  }
+
+  const canvasAccent: "default" | "shield" | "audited" | "architect" =
+    playMode === "sepolia" && activeTab === "architect"
+      ? "architect"
+      : shieldAccent
+        ? "shield"
+        : (playMode === "sim" ? selectedSimVault.cracked : selectedVault?.status === 3)
+          ? "audited"
+          : "default";
+
+  return (
+    <div className="relative flex min-h-[100dvh] flex-col">
+      {/* Live 60fps Atmospheric Vault & Reactive Particle Engine */}
+      <ArenaBackdropCanvas accentMode={canvasAccent} />
+
+      <div className="relative z-10 flex min-h-[100dvh] flex-col">
+        <TopBar
+          playMode={playMode}
+          onSelectPlayMode={(m) => {
+            setPlayMode(m);
+            if (m === "sim") setActiveTab("breach");
           }}
-          onOpenArchitect={() => setActiveTab("architect")}
+          simBalance={simBalance}
+          onSimReload={() => {
+            setSimBalance((b) => b + 500);
+            toast.success("+500 Sim dCHIP credited");
+          }}
+          xrayOpen={xrayOpen}
+          onToggleXray={() => setXrayOpen((v) => !v)}
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          walletModalOpen={walletModalOpen}
+          onWalletModalOpenChange={setWalletModalOpen}
         />
 
-        {/* Hero Arena Stage */}
-        <AnimatePresence mode="wait" initial={false}>
-          {activeTab === "breach" ? (
-            <motion.div
-              key="breach-stage"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4, filter: "blur(3px)" }}
-              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            >
-              <BreachBoard vault={selectedVault} onOpenAudit={handleOpenAudit} />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="architect-stage"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4, filter: "blur(3px)" }}
-              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            >
-              <ArchitectStudio
-                onVaultCreated={(newId) => {
-                  if (newId !== undefined) setSelectedVaultId(newId);
-                  setActiveTab("breach");
-                }}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
+        <main className="mx-auto flex w-full max-w-[1540px] flex-1 flex-col justify-center px-4 py-3 sm:px-5">
+          <AnimatePresence mode="wait" initial={false}>
+            {playMode === "sepolia" && activeTab === "architect" ? (
+              <motion.div
+                key="architect-stage"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4, filter: "blur(3px)" }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <ArchitectStudio
+                  onVaultCreated={(newId) => {
+                    if (newId !== undefined) setSelectedVaultId(newId);
+                    setActiveTab("breach");
+                  }}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="cockpit-stage"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, filter: "blur(3px)" }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[260px_1fr_325px]"
+              >
+                <VaultLobby
+                  playMode={playMode}
+                  vaults={vaults}
+                  simVaults={simVaults}
+                  isLoading={vaultsLoading}
+                  selectedVaultId={selectedVaultId}
+                  selectedSimId={selectedSimId}
+                  walletAddress={address}
+                  onSelectVault={(id) => {
+                    setSelectedVaultId(id);
+                    setActiveTab("breach");
+                  }}
+                  onSelectSimVault={(id) => setSelectedSimId(id)}
+                  onOpenArchitect={() => {
+                    setPlayMode("sepolia");
+                    setActiveTab("architect");
+                  }}
+                  onResetSim={handleResetSim}
+                />
+
+                <BreachBoard
+                  playMode={playMode}
+                  vault={selectedVault}
+                  vaultHandles={vaultHandles}
+                  simVault={selectedSimVault}
+                  onExecuteSimRaid={handleExecuteSimRaid}
+                  onSwitchToSim={() => setPlayMode("sim")}
+                  onOpenWalletModal={() => setWalletModalOpen(true)}
+                  onOpenXray={() => setXrayOpen(true)}
+                  onOpenAudit={handleOpenAudit}
+                  onShieldAccentChange={setShieldAccent}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+      </div>
 
       <CiphertextXRayDrawer
         open={xrayOpen}
