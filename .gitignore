@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Hardhat / Contracts
+contracts/artifacts/
+contracts/cache/
+contracts/coverage/
+contracts/coverage.json
+contracts/types/
+contracts/typechain-types/
+contracts/fhevmTemp/
+contracts/ignition/deployments/
+
+# Next.js / Frontend
+web/.next/
+web/out/
+web/build/
+web/next-env.d.ts
+web/AGENTS.md
+
+# Misc
+.DS_Store
+*.tsbuildinfo
+*.log
