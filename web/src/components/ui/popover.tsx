@@ -17,9 +17,9 @@ export const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 w-72 rounded-2xl bg-[#0D121C] p-1.5 text-slate-100 outline-none",
+        "chamfer-sm z-50 w-72 bg-[#0C1017] text-[#F1F4F8] outline-none",
         "origin-[var(--radix-popover-content-transform-origin)]",
-        "shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_24px_64px_-12px_rgba(0,0,0,0.88)]",
+        "shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset,0_24px_64px_-12px_rgba(0,0,0,0.92)]",
         "data-[state=open]:animate-[df-pop-in_170ms_cubic-bezier(0.23,1,0.32,1)_forwards]",
         "data-[state=closed]:animate-[df-pop-out_120ms_cubic-bezier(0.23,1,0.32,1)_forwards]",
         className,

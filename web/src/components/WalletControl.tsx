@@ -19,7 +19,6 @@ import {
   CaretDown,
   Check,
   Copy,
-  PlugsConnected,
   ShieldCheck,
   SignOut,
   SpinnerGap,
@@ -32,6 +31,7 @@ import {
   shortHex,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
+import { DeadfallMark } from "@/components/BrandAssets";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -84,7 +84,6 @@ export function WalletControl({
 
   const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
 
-  // Deduplicate EIP-6963 discovered wallets cleanly; keep generic `injected` only when no EIP-6963 wallets exist
   const rankedConnectors = useMemo(() => {
     const eip6963 = connectors.filter((c) => c.id !== "injected");
     const genericInjected = connectors.filter((c) => c.id === "injected");
@@ -97,9 +96,9 @@ export function WalletControl({
     try {
       await connectAsync({ connector, chainId: SEPOLIA_CHAIN_ID });
       setModalOpen(false);
-      toast.success(`Connected via ${connector.name}`);
+      toast.success(`Connected via ${connector.name}.`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Wallet connection rejected";
+      const msg = err instanceof Error ? err.message : "Wallet connection rejected.";
       if (!msg.toLowerCase().includes("user rejected")) {
         toast.error(msg.slice(0, 110));
       }
@@ -113,7 +112,7 @@ export function WalletControl({
     sfx.click();
     void navigator.clipboard.writeText(address);
     setCopied(true);
-    toast.success("Address copied to clipboard");
+    toast.success("Address copied.");
     setTimeout(() => setCopied(false), 1600);
   }
 
@@ -126,35 +125,37 @@ export function WalletControl({
             sfx.click();
             setModalOpen(true);
           }}
-          className="chamfer-sm inline-flex h-8 items-center gap-1.5 bg-emerald-400 px-3 font-display text-[11px] font-bold tracking-[0.12em] text-slate-950 uppercase shadow-[0_0_24px_-6px_rgba(16,185,129,0.75)] transition-[transform,background-color] duration-150 hover:bg-emerald-300 active:scale-[0.96]"
+          className="chamfer-sm inline-flex h-8 items-center gap-1.5 bg-[#E5A00D] px-3.5 font-display text-[11px] font-bold tracking-[0.14em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#F0B429] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F1F4F8] active:scale-[0.96]"
         >
-          <PlugsConnected weight="bold" className="h-3.5 w-3.5" />
-          CONNECT
+          Connect Wallet
         </button>
 
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
           <DialogContent className="max-w-md">
             <div className="p-5">
-              <div className="mb-4 pr-8">
-                <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.28)_inset]">
-                  EIP-6963 · SEPOLIA FHEVM
+              <div className="mb-4 flex items-start gap-3 pr-8">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center bg-[#121721] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset]">
+                  <DeadfallMark className="h-5 w-5" />
                 </div>
-                <DialogTitle className="font-sans text-lg font-bold tracking-[-0.02em] text-white">
-                  Connect Operative Wallet
-                </DialogTitle>
-                <DialogDescription className="mt-0.5 font-mono text-xs text-slate-400">
-                  Select an installed EVM wallet to encrypt raid paths and sign private FHE permits.
-                </DialogDescription>
+                <div>
+                  <DialogTitle className="font-display text-base font-bold tracking-[0.08em] text-[#F1F4F8] uppercase">
+                    Connect Wallet
+                  </DialogTitle>
+                  <DialogDescription className="mt-0.5 text-xs leading-relaxed text-[#8B95A5]">
+                    Choose an EVM wallet to encrypt raid paths and sign FHE decryption permits on
+                    Sepolia.
+                  </DialogDescription>
+                </div>
               </div>
 
               <div className="flex flex-col gap-2">
                 {rankedConnectors.length === 0 ? (
-                  <div className="rounded-xl bg-[#0B0F17] p-4 text-center shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset]">
-                    <Wallet className="mx-auto mb-2 h-6 w-6 text-slate-500" />
-                    <p className="font-mono text-xs text-slate-300">
+                  <div className="rounded-[2px] bg-[#080B10] p-4 text-center shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]">
+                    <Wallet className="mx-auto mb-2 h-5 w-5 text-[#6D7788]" />
+                    <p className="text-xs font-medium text-[#D5DDE8]">
                       No browser wallet extension detected.
                     </p>
-                    <p className="mt-1 font-mono text-[11px] text-slate-500">
+                    <p className="mt-1 font-mono text-[11px] text-[#6D7788]">
                       Install MetaMask, Rabby, Rainbow, or Coinbase Wallet and reload.
                     </p>
                   </div>
@@ -168,36 +169,36 @@ export function WalletControl({
                         type="button"
                         disabled={isConnecting}
                         onClick={() => handleSelectWallet(c)}
-                        className="group flex w-full items-center justify-between rounded-xl bg-[#141C2B] p-3 text-left shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset,0_6px_16px_-8px_rgba(0,0,0,0.75)] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#192336] hover:shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset,0_10px_24px_-10px_rgba(16,185,129,0.2)] active:scale-[0.98] disabled:opacity-50"
+                        className="group flex w-full items-center justify-between rounded-[2px] bg-[#121721] p-3 text-left shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#171E2C] hover:shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.985] disabled:opacity-50"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#0A0E16] shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset]">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[2px] bg-[#07090C] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]">
                             {c.icon ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
                                 src={c.icon}
                                 alt={c.name}
-                                className="h-6 w-6 object-contain"
+                                className="h-5 w-5 object-contain"
                               />
                             ) : (
-                              <Wallet weight="duotone" className="h-5 w-5 text-emerald-400" />
+                              <Wallet className="h-4 w-4 text-[#E5A00D]" />
                             )}
                           </div>
                           <div>
-                            <div className="font-sans text-sm font-semibold text-slate-100">
+                            <div className="text-sm font-medium text-[#F1F4F8]">
                               {c.name === "Injected" ? "Browser Wallet" : c.name}
                             </div>
-                            <div className="font-mono text-[10px] text-slate-500">
-                              {isDetected ? "EIP-6963 Detected Extension" : "Standard EIP-1193 Provider"}
+                            <div className="font-mono text-[10px] text-[#6D7788]">
+                              {isDetected ? "EIP-6963 Extension" : "EIP-1193 Provider"}
                             </div>
                           </div>
                         </div>
 
                         {isBusy ? (
-                          <SpinnerGap className="h-4 w-4 animate-spin text-emerald-400" />
+                          <SpinnerGap className="h-4 w-4 animate-spin text-[#E5A00D]" />
                         ) : (
-                          <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
-                            {isDetected ? "READY" : "CONNECT"}
+                          <span className="font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
+                            {isDetected ? "Detected" : "Connect"}
                           </span>
                         )}
                       </button>
@@ -206,15 +207,15 @@ export function WalletControl({
                 )}
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 font-mono text-[10px] text-slate-500">
-                <span>Network: Ethereum Sepolia (11155111)</span>
+              <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3 font-mono text-[10px] text-[#6D7788]">
+                <span>Ethereum Sepolia (11155111)</span>
                 <a
                   href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300"
+                  className="inline-flex items-center gap-1 text-[#C4CDD8] hover:text-[#E5A00D]"
                 >
-                  Need Sepolia ETH?
+                  Sepolia ETH Faucet
                   <ArrowSquareOut className="h-3 w-3" />
                 </a>
               </div>
@@ -229,7 +230,7 @@ export function WalletControl({
     return (
       <Button
         variant="crimson"
-        size="md"
+        size="sm"
         onClick={() => {
           sfx.click();
           switchChain({ chainId: SEPOLIA_CHAIN_ID });
@@ -237,9 +238,9 @@ export function WalletControl({
         disabled={isSwitching}
       >
         {isSwitching ? (
-          <SpinnerGap className="h-4 w-4 animate-spin" />
+          <SpinnerGap className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <WarningCircle weight="fill" className="h-4 w-4" />
+          <WarningCircle weight="fill" className="h-3.5 w-3.5" />
         )}
         {isSwitching ? "Switching..." : "Switch to Sepolia"}
       </Button>
@@ -256,20 +257,17 @@ export function WalletControl({
         <button
           type="button"
           onClick={() => sfx.click()}
-          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#131926] pl-2.5 pr-2.5 font-mono text-xs text-slate-100 shadow-[0_0_0_1px_rgba(255,255,255,0.1)_inset,0_4px_14px_-4px_rgba(0,0,0,0.7)] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#192234] hover:shadow-[0_0_0_1px_rgba(16,185,129,0.35)_inset] active:scale-[0.97]"
+          className="inline-flex h-8 items-center gap-2 rounded-[2px] bg-[#121721] px-2.5 font-mono text-xs text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#171E2C] hover:shadow-[0_0_0_1px_rgba(229,160,13,0.4)_inset] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.97]"
         >
-          <span className="relative flex h-2 w-2 shrink-0">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-50" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-          </span>
-          <span className="hidden text-slate-400 tabular-nums sm:inline">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#22B573]" />
+          <span className="hidden text-[#8B95A5] tabular-nums sm:inline">
             {formattedEth} ETH
           </span>
           <span className="hidden h-3 w-px bg-white/10 sm:inline" />
           <span className="font-semibold tabular-nums">{shortHex(address ?? "", 4, 4)}</span>
           <CaretDown
             weight="bold"
-            className={`h-3 w-3 text-slate-400 transition-transform duration-150 ${
+            className={`h-3 w-3 text-[#6D7788] transition-transform duration-150 ${
               popoverOpen ? "rotate-180" : ""
             }`}
           />
@@ -277,7 +275,7 @@ export function WalletControl({
       </PopoverTrigger>
 
       <PopoverContent>
-        <div className="rounded-[10px] bg-[#111724] p-3.5 shadow-[0_1px_0_0_rgba(255,255,255,0.06)_inset]">
+        <div className="p-3.5">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               {activeConnector?.icon ? (
@@ -285,16 +283,16 @@ export function WalletControl({
                 <img
                   src={activeConnector.icon}
                   alt={activeConnector.name}
-                  className="h-5 w-5 shrink-0 rounded"
+                  className="h-5 w-5 shrink-0 rounded-[2px]"
                 />
               ) : (
-                <Wallet weight="duotone" className="h-4 w-4 text-emerald-400" />
+                <Wallet className="h-4 w-4 text-[#E5A00D]" />
               )}
               <div>
-                <div className="font-mono text-xs font-bold text-white tabular-nums">
+                <div className="font-mono text-xs font-bold text-[#F1F4F8] tabular-nums">
                   {shortHex(address ?? "", 6, 4)}
                 </div>
-                <div className="font-mono text-[10px] text-emerald-400">
+                <div className="font-mono text-[10px] text-[#22B573]">
                   Sepolia · {activeConnector?.name ?? "Connected"}
                 </div>
               </div>
@@ -303,8 +301,8 @@ export function WalletControl({
             <button
               type="button"
               onClick={handleCopyAddress}
-              title="Copy wallet address"
-              className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.04] text-slate-300 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] transition-[transform,background-color] duration-150 hover:bg-white/[0.1] active:scale-[0.95]"
+              title="Copy address"
+              className="relative flex h-7 w-7 items-center justify-center rounded-[2px] bg-[#141A24] text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-[transform,background-color] duration-150 hover:bg-[#1C2432] active:scale-[0.95]"
             >
               <AnimatePresence mode="wait" initial={false}>
                 {copied ? (
@@ -315,7 +313,7 @@ export function WalletControl({
                     exit={{ opacity: 0, scale: 0.25, filter: "blur(4px)" }}
                     transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
                   >
-                    <Check weight="bold" className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check weight="bold" className="h-3.5 w-3.5 text-[#22B573]" />
                   </motion.span>
                 ) : (
                   <motion.span
@@ -332,18 +330,17 @@ export function WalletControl({
             </button>
           </div>
 
-          {/* Gas & Operator Telemetry */}
-          <div className="mb-3 space-y-1.5 rounded-lg bg-[#0A0E16] p-2.5 font-mono text-[11px] shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
+          <div className="mb-3 space-y-1.5 border-y border-white/[0.08] py-2.5 font-mono text-[11px]">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Sepolia Gas</span>
-              <span className="font-semibold text-slate-200 tabular-nums">
+              <span className="text-[#6D7788]">Sepolia Gas</span>
+              <span className="font-semibold text-[#D5DDE8] tabular-nums">
                 {formattedEth} ETH
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">ERC-7984 Operator</span>
+              <span className="text-[#6D7788]">ERC-7984 Operator</span>
               {isOperator ? (
-                <span className="inline-flex items-center gap-1 text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-[#22B573]">
                   <ShieldCheck weight="fill" className="h-3.5 w-3.5" />
                   Authorized
                 </span>
@@ -355,9 +352,9 @@ export function WalletControl({
                     onApproveOperator?.();
                   }}
                   disabled={approvingOperator}
-                  className="text-sky-400 underline underline-offset-2 hover:text-sky-300"
+                  className="text-[#E5A00D] underline underline-offset-2 hover:text-[#F0B429]"
                 >
-                  {approvingOperator ? "Approving..." : "Authorize Now"}
+                  {approvingOperator ? "Approving..." : "Authorize"}
                 </button>
               )}
             </div>
@@ -368,7 +365,7 @@ export function WalletControl({
               href={etherscanAddressUrl(address ?? "")}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/[0.04] font-mono text-[11px] text-slate-300 shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset] transition-[background-color,color] duration-150 hover:bg-white/[0.09] hover:text-white"
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[2px] bg-[#141A24] font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#1C2432] hover:text-[#F1F4F8]"
             >
               Etherscan
               <ArrowSquareOut className="h-3 w-3" />
@@ -379,9 +376,9 @@ export function WalletControl({
                 sfx.click();
                 disconnect();
                 setPopoverOpen(false);
-                toast("Wallet disconnected");
+                toast("Wallet disconnected.");
               }}
-              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-rose-500/10 font-mono text-[11px] text-rose-300 shadow-[0_0_0_1px_rgba(244,63,94,0.28)_inset] transition-[background-color,transform] duration-150 hover:bg-rose-500/20 active:scale-[0.97]"
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[2px] bg-[#E04646]/12 font-mono text-[11px] text-[#F27A7A] shadow-[0_0_0_1px_rgba(224,70,70,0.3)_inset] transition-[background-color,transform] duration-150 hover:bg-[#E04646]/22 active:scale-[0.97]"
             >
               <SignOut weight="bold" className="h-3 w-3" />
               Disconnect

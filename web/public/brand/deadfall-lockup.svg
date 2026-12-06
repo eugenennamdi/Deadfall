@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" width="320" height="64" fill="none">
+  <title>DEADFALL</title>
+  <path d="M16 8 H46 L35 19 H19 V35 L8 46 V16 Z" fill="#F1F4F8"/>
+  <path d="M48 56 H18 L29 45 H45 V29 L56 18 V48 Z" fill="#F1F4F8"/>
+  <polygon points="32,21 43,32 32,43 21,32" fill="#E5A00D"/>
+  <text x="80" y="42" fill="#F1F4F8" font-family="'Chakra Petch', 'Space Grotesk', -apple-system, sans-serif" font-size="30" font-weight="700" letter-spacing="6.5">DEADFALL</text>
+</svg>

@@ -24,9 +24,9 @@ export const TooltipContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 max-w-xs rounded-lg bg-[#141B29] px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-slate-200",
+        "z-50 max-w-xs rounded-[2px] bg-[#121721] px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-[#D8E0EA]",
         "origin-[var(--radix-tooltip-content-transform-origin)]",
-        "shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_12px_32px_-8px_rgba(0,0,0,0.85)]",
+        "shadow-[0_0_0_1px_rgba(241,244,248,0.14),0_12px_32px_-8px_rgba(0,0,0,0.9)]",
         "data-[state=delayed-open]:animate-[df-pop-in_130ms_cubic-bezier(0.23,1,0.32,1)_forwards]",
         "data-[state=closed]:animate-[df-pop-out_100ms_ease-out_forwards]",
         className,

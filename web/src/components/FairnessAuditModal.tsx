@@ -5,16 +5,7 @@ import { usePublicClient, useWriteContract } from "wagmi";
 import { useDecryptPublicValues } from "@zama-fhe/react-sdk";
 import type { Hex } from "viem";
 import { toast } from "sonner";
-import {
-  CheckCircle,
-  LockOpen,
-  ShieldCheck,
-  Skull,
-  Sparkle,
-  SpinnerGap,
-  Trophy,
-  WarningOctagon,
-} from "@phosphor-icons/react";
+import { Check, LockOpen, ShieldCheck, SpinnerGap } from "@phosphor-icons/react";
 import {
   DEADFALL_ABI,
   DEADFALL_ADDRESS,
@@ -30,6 +21,7 @@ import {
   type VaultHandlesData,
   type VaultSummaryData,
 } from "@/hooks/useDeadfallData";
+import { DeadfallTrapIcon, VaultCoreIcon } from "@/components/BrandAssets";
 import {
   Dialog,
   DialogContent,
@@ -86,7 +78,7 @@ export function FairnessAuditModal({
       });
       await publicClient.waitForTransactionReceipt({ hash });
       sfx.intelSafe();
-      toast.success("Crack finalized! Board handles unlocked for fairness verification.", {
+      toast.success("Crack finalized. Board handles unlocked for fairness verification.", {
         id: toastId,
         action: {
           label: "Etherscan",
@@ -95,7 +87,7 @@ export function FairnessAuditModal({
       });
       refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Finalize crack failed", {
+      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Finalize crack failed.", {
         id: toastId,
       });
     } finally {
@@ -140,7 +132,7 @@ export function FairnessAuditModal({
       });
       await publicClient.waitForTransactionReceipt({ hash });
       sfx.coreVictory();
-      toast.success("Cryptographic fairness proof permanently verified on Sepolia!", {
+      toast.success("Cryptographic fairness proof permanently verified on Sepolia.", {
         id: toastId,
         action: {
           label: "Etherscan",
@@ -149,7 +141,7 @@ export function FairnessAuditModal({
       });
       refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Audit verification failed", {
+      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Audit verification failed.", {
         id: toastId,
       });
     } finally {
@@ -165,17 +157,17 @@ export function FairnessAuditModal({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-2xl">
         <div className="border-b border-white/[0.08] px-5 py-4 pr-12">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.35)_inset]">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[2px] bg-[#22B573]/14 text-[#22B573] shadow-[0_0_0_1px_rgba(34,181,115,0.35)_inset]">
               <ShieldCheck weight="fill" className="h-4.5 w-4.5" />
             </div>
             <div>
-              <DialogTitle className="font-sans text-base font-bold tracking-[-0.01em] text-white">
-                Cryptographic Fairness Audit — VAULT #{String(vault.id).padStart(2, "0")}
+              <DialogTitle className="font-display text-base font-bold tracking-[0.08em] text-[#F1F4F8] uppercase">
+                Fairness Audit · Vault {String(vault.id + 1).padStart(2, "0")}
               </DialogTitle>
-              <DialogDescription className="font-mono text-[11px] text-slate-400">
-                Threshold KMS reveal proven on-chain via{" "}
-                <code className="text-emerald-300">FHE.checkSignatures</code>
+              <DialogDescription className="font-mono text-[11px] text-[#7D8796]">
+                Threshold KMS reveal verified on-chain via{" "}
+                <code className="text-[#22B573]">FHE.checkSignatures</code>
               </DialogDescription>
             </div>
           </div>
@@ -185,7 +177,7 @@ export function FairnessAuditModal({
           {isAudited ? (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-[260px_1fr]">
               {/* Verified 4x4 Truth Map */}
-              <div className="aspect-square rounded-xl bg-[#080B12] p-2 shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset]">
+              <div className="aspect-square rounded-[2px] bg-[#07090C] p-2 shadow-[0_0_0_1px_rgba(34,181,115,0.38)_inset]">
                 <div className="grid h-full w-full grid-cols-4 grid-rows-4 gap-1.5">
                   {Array.from({ length: 16 }, (_, tile) => {
                     const isCore = (vault.revealedCore & (1 << tile)) !== 0;
@@ -193,33 +185,33 @@ export function FairnessAuditModal({
                     const isDisarmed = (disarmedMask & (1 << tile)) !== 0;
 
                     let cls =
-                      "bg-[#121825] text-slate-600 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]";
+                      "bg-[#10141C] text-[#4C5566] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]";
                     if (isCore)
                       cls =
-                        "bg-emerald-500/20 text-emerald-300 shadow-[0_0_0_1.5px_rgba(16,185,129,0.8)_inset]";
+                        "bg-[#22B573]/20 text-[#22B573] shadow-[0_0_0_1.5px_rgba(34,181,115,0.8)_inset]";
                     else if (isArmed)
                       cls =
-                        "bg-rose-500/20 text-rose-400 shadow-[0_0_0_1.5px_rgba(244,63,94,0.75)_inset]";
+                        "bg-[#E04646]/20 text-[#E04646] shadow-[0_0_0_1.5px_rgba(224,70,70,0.78)_inset]";
                     else if (isDisarmed)
                       cls =
-                        "bg-amber-500/16 text-amber-300 shadow-[0_0_0_1px_rgba(245,158,11,0.65)_inset]";
+                        "bg-[#E5A00D]/16 text-[#E5A00D] shadow-[0_0_0_1px_rgba(229,160,13,0.6)_inset]";
 
                     return (
                       <div
                         key={tile}
-                        className={`relative flex flex-col items-center justify-center rounded-[7px] ${cls}`}
+                        className={`relative flex flex-col items-center justify-center rounded-[2px] ${cls}`}
                       >
                         <span className="absolute top-1 left-1.5 font-mono text-[8px] opacity-75">
                           {tileCoord(tile)}
                         </span>
                         {isCore ? (
-                          <Trophy weight="fill" className="h-4 w-4" />
+                          <VaultCoreIcon className="h-4.5 w-4.5" />
                         ) : isArmed ? (
-                          <Skull weight="fill" className="h-4 w-4" />
+                          <DeadfallTrapIcon state="armed" className="h-4.5 w-4.5" />
                         ) : isDisarmed ? (
-                          <WarningOctagon weight="duotone" className="h-4 w-4" />
+                          <DeadfallTrapIcon state="disarmed" className="h-4.5 w-4.5" />
                         ) : (
-                          <span className="font-mono text-[8px]">SAFE</span>
+                          <span className="font-mono text-[8px] uppercase">Clear</span>
                         )}
                       </div>
                     );
@@ -230,45 +222,45 @@ export function FairnessAuditModal({
               {/* Cryptographic Proof Breakdown */}
               <div className="flex flex-col justify-between gap-3 font-mono text-xs">
                 <div className="space-y-3">
-                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset]">
-                    <CheckCircle weight="fill" className="h-3.5 w-3.5" />
-                    KMS SIGNATURE VERIFIED ON-CHAIN
+                  <div className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#22B573]/14 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-[#22B573] uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.38)_inset]">
+                    <Check weight="bold" className="h-3.5 w-3.5" />
+                    KMS Signature Verified On-Chain
                   </div>
 
-                  <div className="space-y-2 rounded-xl bg-[#0A0E16] p-3.5 text-[11px] tabular-nums shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset]">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Proven Core</span>
-                      <span className="font-bold text-emerald-300">
+                  <div className="divide-y divide-white/[0.06] border-y border-white/[0.08] text-[11px] tabular-nums">
+                    <div className="flex justify-between gap-2 py-2">
+                      <span className="text-[#7D8796]">Proven Core</span>
+                      <span className="font-semibold text-[#22B573]">
                         {maskToTiles(vault.revealedCore).map(tileCoord).join(", ")} (
                         {formatMaskHex(vault.revealedCore)})
                       </span>
                     </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Original Traps</span>
-                      <span className="text-slate-200">
+                    <div className="flex justify-between gap-2 py-2">
+                      <span className="text-[#7D8796]">Original Traps</span>
+                      <span className="text-[#D5DDE8]">
                         {maskToTiles(vault.revealedInitialTraps).map(tileCoord).join(", ") || "None"}{" "}
                         ({formatMaskHex(vault.revealedInitialTraps)})
                       </span>
                     </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Disarmed in Raids</span>
-                      <span className="font-semibold text-amber-300">
+                    <div className="flex justify-between gap-2 py-2">
+                      <span className="text-[#7D8796]">Disarmed in Raids</span>
+                      <span className="font-semibold text-[#E5A00D]">
                         {maskToTiles(disarmedMask).map(tileCoord).join(", ") || "None"} (
                         {formatMaskHex(disarmedMask)})
                       </span>
                     </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Remaining Armed</span>
-                      <span className="font-semibold text-rose-400">
+                    <div className="flex justify-between gap-2 py-2">
+                      <span className="text-[#7D8796]">Remaining Armed</span>
+                      <span className="font-semibold text-[#E04646]">
                         {maskToTiles(vault.revealedRemainingTraps).map(tileCoord).join(", ") ||
                           "None"}{" "}
                         ({formatMaskHex(vault.revealedRemainingTraps)})
                       </span>
                     </div>
                     {vault.publicWinner !== "0x0000000000000000000000000000000000000000" && (
-                      <div className="flex justify-between gap-2 border-t border-white/[0.06] pt-2">
-                        <span className="text-slate-400">Cracked By</span>
-                        <span className="text-emerald-300">
+                      <div className="flex justify-between gap-2 py-2">
+                        <span className="text-[#7D8796]">Cracked By</span>
+                        <span className="text-[#22B573]">
                           {shortHex(vault.publicWinner, 6, 4)} (Raid #{vault.winningRaidId})
                         </span>
                       </div>
@@ -276,15 +268,15 @@ export function FairnessAuditModal({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-3 text-[10px] text-slate-400">
-                  <span className="inline-flex items-center gap-1 text-emerald-300">
-                    <Trophy weight="fill" className="h-3 w-3" /> Core
+                <div className="flex flex-wrap gap-3.5 text-[10px] text-[#8B95A5]">
+                  <span className="inline-flex items-center gap-1 text-[#22B573]">
+                    <VaultCoreIcon className="h-3.5 w-3.5" /> Core
                   </span>
-                  <span className="inline-flex items-center gap-1 text-rose-400">
-                    <Skull weight="fill" className="h-3 w-3" /> Armed Trap
+                  <span className="inline-flex items-center gap-1 text-[#E04646]">
+                    <DeadfallTrapIcon state="armed" className="h-3.5 w-3.5" /> Armed Trap
                   </span>
-                  <span className="inline-flex items-center gap-1 text-amber-300">
-                    <WarningOctagon weight="duotone" className="h-3 w-3" /> Disarmed Trap
+                  <span className="inline-flex items-center gap-1 text-[#E5A00D]">
+                    <DeadfallTrapIcon state="disarmed" className="h-3.5 w-3.5" /> Disarmed
                   </span>
                 </div>
               </div>
@@ -292,21 +284,21 @@ export function FairnessAuditModal({
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div
-                className={`rounded-xl p-4 ${
+                className={`rounded-[2px] p-4 ${
                   isPendingAudit
-                    ? "bg-emerald-500/10 shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset]"
-                    : "bg-sky-500/10 shadow-[0_0_0_1px_rgba(56,189,248,0.4)_inset]"
+                    ? "bg-[#22B573]/10 shadow-[0_0_0_1px_rgba(34,181,115,0.38)_inset]"
+                    : "bg-[#121721] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset]"
                 }`}
               >
-                <div className="flex items-center justify-between font-mono text-xs font-bold">
-                  <span className="text-slate-100">STEP 1 · UNLOCK BOARD</span>
+                <div className="flex items-center justify-between font-mono text-xs font-semibold">
+                  <span className="text-[#F1F4F8]">Step 1 · Unlock Board</span>
                   {isPendingAudit ? (
-                    <CheckCircle weight="fill" className="h-4 w-4 text-emerald-400" />
+                    <Check weight="bold" className="h-4 w-4 text-[#22B573]" />
                   ) : (
-                    <LockOpen className="h-4 w-4 text-sky-400" />
+                    <LockOpen className="h-4 w-4 text-[#E5A00D]" />
                   )}
                 </div>
-                <p className="mt-1.5 font-mono text-[11px] text-slate-400">
+                <p className="mt-1.5 font-mono text-[11px] text-[#8B95A5]">
                   {isPendingAudit
                     ? "Vault settled. Board handles are marked publicly decryptable."
                     : "Submit the KMS public decryption proof of raid.won to call finalizeCrack."}
@@ -319,42 +311,35 @@ export function FairnessAuditModal({
                     disabled={busy}
                     className="mt-3 w-full"
                   >
-                    {busy ? (
-                      <SpinnerGap className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Sparkle weight="fill" className="h-3.5 w-3.5" />
-                    )}
+                    {busy && <SpinnerGap className="h-3.5 w-3.5 animate-spin" />}
                     Finalize Crack
                   </Button>
                 )}
               </div>
 
               <div
-                className={`rounded-xl p-4 ${
+                className={`rounded-[2px] p-4 ${
                   isPendingAudit
-                    ? "bg-amber-500/10 shadow-[0_0_0_1px_rgba(245,158,11,0.45)_inset]"
-                    : "bg-[#0A0E16] opacity-55 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]"
+                    ? "bg-[#E5A00D]/10 shadow-[0_0_0_1px_rgba(229,160,13,0.42)_inset]"
+                    : "bg-[#080B10] opacity-55 shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]"
                 }`}
               >
-                <div className="flex items-center justify-between font-mono text-xs font-bold">
-                  <span className="text-slate-100">STEP 2 · VERIFY TRUTH MAP</span>
-                  <ShieldCheck className="h-4 w-4 text-amber-300" />
+                <div className="flex items-center justify-between font-mono text-xs font-semibold">
+                  <span className="text-[#F1F4F8]">Step 2 · Verify Truth Map</span>
+                  <ShieldCheck className="h-4 w-4 text-[#E5A00D]" />
                 </div>
-                <p className="mt-1.5 font-mono text-[11px] text-slate-400">
-                  Public-decrypt [initialTrapMask, trapMask, coreMask] via Zama KMS and store proven cleartexts on-chain.
+                <p className="mt-1.5 font-mono text-[11px] text-[#8B95A5]">
+                  Public-decrypt [initialTrapMask, trapMask, coreMask] via Zama KMS and record
+                  proven cleartexts on-chain.
                 </p>
                 <Button
-                  variant="amber"
+                  variant="primary"
                   size="md"
                   onClick={handleVerifyBoardAudit}
                   disabled={!isPendingAudit || busy}
                   className="mt-3 w-full"
                 >
-                  {busy ? (
-                    <SpinnerGap className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ShieldCheck weight="bold" className="h-3.5 w-3.5" />
-                  )}
+                  {busy && <SpinnerGap className="h-3.5 w-3.5 animate-spin" />}
                   Verify Board On-Chain
                 </Button>
               </div>

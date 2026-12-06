@@ -89,7 +89,7 @@ export function DeadfallTerminal() {
     setSimVaults(createInitialSimVaults());
     setSelectedSimId(0);
     setSimBalance(500);
-    toast.success("Fresh encrypted Sim Range boards generated!");
+    toast.success("Fresh encrypted Sim Range boards generated.");
   }
 
   const canvasAccent: "default" | "shield" | "audited" | "architect" =
@@ -126,7 +126,10 @@ export function DeadfallTerminal() {
           onWalletModalOpenChange={setWalletModalOpen}
         />
 
-        <main className="mx-auto flex w-full max-w-[1540px] flex-1 flex-col justify-center px-4 py-3 sm:px-5">
+        <main
+          id="vault-arena"
+          className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col justify-center px-4 py-3 sm:px-5"
+        >
           <AnimatePresence mode="wait" initial={false}>
             {playMode === "sepolia" && activeTab === "architect" ? (
               <motion.div

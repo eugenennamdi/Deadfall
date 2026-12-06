@@ -14,25 +14,13 @@ import {
 import { toast } from "sonner";
 import {
   ArrowCounterClockwise,
-  CheckCircle,
+  Check,
   Clock,
-  Cpu,
-  Crosshair,
   Eye,
-  GameController,
   Info,
-  Lightning,
   LockKey,
-  LockSimple,
-  PlugsConnected,
-  ShieldCheck,
-  ShieldPlus,
-  Skull,
-  Sparkle,
   SpinnerGap,
   Trash,
-  Trophy,
-  WarningOctagon,
 } from "@phosphor-icons/react";
 import {
   CHIP_ADDRESS,
@@ -72,6 +60,13 @@ import {
   type VaultSummaryData,
 } from "@/hooks/useDeadfallData";
 import { getVaultCodename } from "@/components/VaultLobby";
+import {
+  AegisShieldIcon,
+  ClearIntelIcon,
+  DchipIcon,
+  DeadfallTrapIcon,
+  VaultCoreIcon,
+} from "@/components/BrandAssets";
 import type { SimRaidRecord, SimVault } from "@/lib/simEngine";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -97,13 +92,13 @@ interface FloatingCallout {
   id: number;
   tile: number;
   text: string;
-  tone: "emerald" | "amber" | "crimson" | "cyan";
+  tone: "core" | "amber" | "crimson" | "neutral";
 }
 
 const BREACH_STAGES = [
-  { id: 1, title: "Encrypting 4-step vector & Aegis flag", sub: "Client-side TFHE WASM + ZK input proof" },
-  { id: 2, title: "Dispatching ciphertext to Sepolia", sub: "Hidden route + confidential ERC-7984 stake" },
-  { id: 3, title: "Blind FHE coprocessor execution", sub: "6.64M HCU branchless simulation · silent disarm" },
+  { id: 1, title: "Encrypting 4-step path & Aegis flag", sub: "Client-side TFHE WASM + ZK input proof" },
+  { id: 2, title: "Broadcasting ciphertext to Sepolia", sub: "Hidden path + confidential ERC-7984 stake" },
+  { id: 3, title: "Blind FHEVM coprocessor execution", sub: "6.64M HCU branchless simulation · silent disarm" },
   { id: 4, title: "Sealing personal ACL intel", sub: "FHE.allow locks reached tiles to your wallet" },
 ] as const;
 
@@ -144,7 +139,7 @@ export function BreachBoard({
   const [debriefBanner, setDebriefBanner] = useState<{
     title: string;
     sub: string;
-    tone: "emerald" | "crimson" | "cyan";
+    tone: "core" | "crimson" | "neutral";
   } | null>(null);
 
   const [localIntel, setLocalIntel] = useState<VaultLocalIntel>({
@@ -157,11 +152,10 @@ export function BreachBoard({
   const dragActiveRef = useRef(false);
   const calloutIdRef = useRef(1);
 
-  // Spring-damped subtle 3D tilt (zero React re-renders)
   const rawRotateX = useMotionValue(0);
   const rawRotateY = useMotionValue(0);
-  const rotateX = useSpring(rawRotateX, { stiffness: 150, damping: 22 });
-  const rotateY = useSpring(rawRotateY, { stiffness: 150, damping: 22 });
+  const rotateX = useSpring(rawRotateX, { stiffness: 150, damping: 24 });
+  const rotateY = useSpring(rawRotateY, { stiffness: 150, damping: 24 });
 
   const contractsReady = isConfiguredAddress(CHIP_ADDRESS) && isConfiguredAddress(DEADFALL_ADDRESS);
   const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
@@ -241,10 +235,10 @@ export function BreachBoard({
 
   function spawnCallout(tile: number, text: string, tone: FloatingCallout["tone"]) {
     const id = calloutIdRef.current++;
-    setCallouts((prev) => [...prev.slice(-4), { id, tile, text, tone }]);
+    setCallouts([{ id, tile, text, tone }]);
     setTimeout(() => {
       setCallouts((prev) => prev.filter((c) => c.id !== id));
-    }, 1350);
+    }, 1150);
   }
 
   function handleBoardPointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -252,8 +246,8 @@ export function BreachBoard({
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    rawRotateY.set(nx * 4);
-    rawRotateX.set(-ny * 4);
+    rawRotateY.set(nx * 3.5);
+    rawRotateX.set(-ny * 3.5);
   }
 
   function handleBoardPointerLeave() {
@@ -263,10 +257,18 @@ export function BreachBoard({
 
   if (!isSim && !vault) {
     return (
-      <section className="col-span-2 flex min-h-[520px] flex-col items-center justify-center">
-        <SpinnerGap className="mb-3 h-8 w-8 animate-spin text-emerald-400" />
-        <p className="font-display text-sm font-bold tracking-[0.18em] text-slate-300 uppercase">
-          SYNCHRONIZING SEPOLIA FHEVM SECTORS...
+      <section className="col-span-2 flex min-h-[500px] flex-col items-center justify-center gap-3">
+        <div className="grid h-16 w-16 grid-cols-4 grid-rows-4 gap-1 opacity-40">
+          {Array.from({ length: 16 }).map((_, i) => (
+            <span
+              key={i}
+              className="animate-pulse bg-[#1B2230]"
+              style={{ animationDelay: `${(i % 4) * 90}ms` }}
+            />
+          ))}
+        </div>
+        <p className="font-mono text-xs tracking-[0.14em] text-[#8B95A5] uppercase">
+          Loading Sepolia vaults...
         </p>
       </section>
     );
@@ -286,8 +288,8 @@ export function BreachBoard({
     : formatDchip(vault!.entryFee + (useShield ? vault!.shieldFee : 0n));
 
   const sectorTitle = isSim
-    ? `SIM-0${simVault.id} // ${simVault.codename}`
-    : `SECTOR ${String(vault!.id).padStart(2, "0")} // ${getVaultCodename(vault!.id, vault!.mode, vault!.status)}`;
+    ? `SIM 0${simVault.id + 1} · ${simVault.codename}`
+    : `${String(vault!.id + 1).padStart(2, "0")} · ${getVaultCodename(vault!.id, vault!.mode, vault!.status)}`;
 
   const revealedCoreMask = isSim ? (simVault.cracked ? simVault.coreMask : 0) : vault!.revealedCore;
   const revealedRemainingMask = isSim
@@ -341,7 +343,7 @@ export function BreachBoard({
       if (prev.length === 0) {
         if (!isPerimeterTile(tile)) {
           sfx.stepUndo();
-          toast.info("Entry must start on an outer perimeter plate (0xF99F)");
+          toast.info("Start on an outer perimeter plate (0xF99F).");
           return prev;
         }
         fireTileVfx(tile, 0);
@@ -397,7 +399,6 @@ export function BreachBoard({
       return;
     }
 
-    // Play step-by-step holographic breach choreography!
     for (const evt of result.events) {
       setActivePlaybackTile(evt.tile);
       setFreshRevealTiles((prev) => [...prev, evt.tile]);
@@ -406,7 +407,7 @@ export function BreachBoard({
       if (evt.outcome === "safe") {
         sfx.intelSafe();
         emitVfxBurst("safe", pt.x, pt.y);
-        spawnCallout(evt.tile, "CLEAR", "emerald");
+        spawnCallout(evt.tile, "CLEAR", "core");
       } else if (evt.outcome === "shield_absorbed") {
         sfx.shieldToggle(false);
         emitVfxBurst("shield", pt.x, pt.y);
@@ -417,12 +418,12 @@ export function BreachBoard({
         sfx.intelTrap();
         emitVfxBurst("trap", pt.x, pt.y);
         setShakeBoard(true);
-        setTimeout(() => setShakeBoard(false), 380);
+        setTimeout(() => setShakeBoard(false), 360);
         spawnCallout(evt.tile, `DEADFALL · ${tileCoord(evt.tile)} DISARMED`, "crimson");
       } else if (evt.outcome === "core_breach") {
         sfx.coreVictory();
         emitVfxBurst("victory", pt.x, pt.y);
-        spawnCallout(evt.tile, `CORE BREACHED +${result.payoutDchip} dCHIP`, "emerald");
+        spawnCallout(evt.tile, `CORE BREACHED +${result.payoutDchip} dCHIP`, "core");
       }
 
       await new Promise((r) => setTimeout(r, 340));
@@ -434,22 +435,22 @@ export function BreachBoard({
 
     if (result.won) {
       setDebriefBanner({
-        title: `CORE BREACHED // +${result.payoutDchip} dCHIP SECURED`,
-        sub: "Vault truth map unlocked below — all remaining & disarmed Deadfalls revealed.",
-        tone: "emerald",
+        title: `Core Breached · +${result.payoutDchip} dCHIP`,
+        sub: "Vault truth map revealed below with armed and disarmed traps.",
+        tone: "core",
       });
     } else if (result.intelTraps > 0) {
       const disarmedCoords = maskToTiles(result.intelTraps).map(tileCoord).join(", ");
       setDebriefBanner({
-        title: `OPERATIVE DOWN · STEP ${result.survivedSteps + 1} // ${disarmedCoords} DISARMED`,
-        sub: "Triggered Deadfalls are now permanently disarmed — re-route through them on your next breach!",
+        title: `Deadfall Triggered on Step ${result.survivedSteps + 1} · ${disarmedCoords} Disarmed`,
+        sub: "Triggered traps are permanently disarmed. Route through them on your next raid.",
         tone: "crimson",
       });
     } else {
       setDebriefBanner({
-        title: `EXTRACTED CLEAN // ${result.survivedSteps}/4 SAFE TILES MAPPED`,
-        sub: "Zero traps hit, Core not on this vector — adjust your entry into the 2×2 center!",
-        tone: "cyan",
+        title: `Extracted Clean · ${result.survivedSteps}/4 Clear Tiles Mapped`,
+        sub: "No traps hit. Adjust your path to sweep the remaining inner bay tiles.",
+        tone: "neutral",
       });
     }
     setTimeout(() => setFreshRevealTiles([]), 1200);
@@ -469,7 +470,7 @@ export function BreachBoard({
         const opToast = toast.loading("Authorizing Deadfall as ERC-7984 operator...");
         const expiry = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
         await setOperator.mutateAsync({ operator: DEADFALL_ADDRESS, until: expiry });
-        toast.success("Operator authorized", { id: opToast });
+        toast.success("Operator authorized.", { id: opToast });
       }
 
       setBreachPhase(1);
@@ -513,7 +514,7 @@ export function BreachBoard({
       refresh();
       await refetchRaids();
       setSteps([]);
-      toast.success("Encrypted raid confirmed on Sepolia — decrypt your intel on the right!", {
+      toast.success("Encrypted raid confirmed on Sepolia. Decrypt your intel on the right.", {
         action: {
           label: "Etherscan",
           onClick: () => window.open(etherscanTxUrl(txHash), "_blank"),
@@ -522,7 +523,7 @@ export function BreachBoard({
       setTimeout(() => setBreachPhase(0), 950);
     } catch (err) {
       setBreachPhase(0);
-      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Breach transaction failed");
+      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Breach transaction failed.");
     }
   }
 
@@ -570,23 +571,25 @@ export function BreachBoard({
 
       if (intelEntry.won) {
         sfx.coreVictory();
-        const pt = safeList.length ? getTileViewportCenter(safeList[safeList.length - 1]!) : undefined;
+        const pt = safeList.length
+          ? getTileViewportCenter(safeList[safeList.length - 1]!)
+          : undefined;
         emitVfxBurst("victory", pt?.x, pt?.y);
         setDebriefBanner({
-          title: `CORE BREACHED ON RAID #${raid.raidId} // JACKPOT TRANSFERRED`,
-          sub: "Submit the KMS public proof to finalize the breach and publish the verified 4×4 board.",
-          tone: "emerald",
+          title: `Core Breached on Raid #${raid.raidId} · Jackpot Transferred`,
+          sub: "Submit the KMS public proof to publish the verified 4×4 board.",
+          tone: "core",
         });
       } else if (trapList.length > 0) {
         sfx.intelTrap();
         setShakeBoard(true);
-        setTimeout(() => setShakeBoard(false), 380);
+        setTimeout(() => setShakeBoard(false), 360);
         const pt = getTileViewportCenter(trapList[trapList.length - 1]!);
         emitVfxBurst("trap", pt.x, pt.y);
         spawnCallout(trapList[trapList.length - 1]!, "DEADFALL DISARMED", "crimson");
         setDebriefBanner({
-          title: `DEADFALL TRIGGERED // ${trapList.map(tileCoord).join(", ")} DISARMED`,
-          sub: `Survived ${intelEntry.survivedSteps}/4 steps. Triggered traps are permanently cleared on-chain.`,
+          title: `Deadfall Triggered · ${trapList.map(tileCoord).join(", ")} Disarmed`,
+          sub: `Survived ${intelEntry.survivedSteps}/4 steps. Triggered traps are cleared on-chain.`,
           tone: "crimson",
         });
       } else if (!intelEntry.pathValid) {
@@ -594,15 +597,15 @@ export function BreachBoard({
         toast.error("Path failed branchless validation on-chain.");
       } else if (intelEntry.survivedSteps === 0) {
         sfx.stepUndo();
-        toast.warning("Zero progress — insufficient dCHIP balance or vault already cracked.");
+        toast.warning("Zero progress. Insufficient dCHIP balance or vault already cracked.");
       } else {
         sfx.intelSafe();
         const pt = safeList.length ? getTileViewportCenter(safeList[0]!) : undefined;
         emitVfxBurst("safe", pt?.x, pt?.y);
         setDebriefBanner({
-          title: `INTEL DECRYPTED // ${safeList.length} SAFE TILES MAPPED`,
-          sub: "Plotted cleanly onto your tactical grid. Keep pressing toward the 2×2 center!",
-          tone: "cyan",
+          title: `Intel Decrypted · ${safeList.length} Clear Tiles Mapped`,
+          sub: "Plotted onto your grid. Continue sweeping toward the inner core bay.",
+          tone: "neutral",
         });
       }
       refresh();
@@ -610,7 +613,7 @@ export function BreachBoard({
       toast.error(
         err instanceof Error
           ? `Coprocessor pending: ${err.message.slice(0, 110)}`
-          : "Coprocessor still computing — retry in a few seconds.",
+          : "Coprocessor still computing. Retry in a few seconds.",
       );
     } finally {
       setDecryptingRaidId(null);
@@ -621,7 +624,7 @@ export function BreachBoard({
     if (!vault || !publicClient) return;
     sfx.click();
     setTriggeringExpiry(true);
-    const toastId = toast.loading("Settling expiry & unlocking encrypted board handles...");
+    const toastId = toast.loading("Settling expiry and unlocking encrypted handles...");
     try {
       const hash = await writeContractAsync({
         address: DEADFALL_ADDRESS,
@@ -632,11 +635,11 @@ export function BreachBoard({
       });
       await publicClient.waitForTransactionReceipt({ hash });
       sfx.intelSafe();
-      toast.success("Expiry settled — ready for KMS board verification!", { id: toastId });
+      toast.success("Expiry settled. Ready for KMS board verification.", { id: toastId });
       refresh();
       onOpenAudit();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message.slice(0, 110) : "Expiry settlement failed", {
+      toast.error(err instanceof Error ? err.message.slice(0, 110) : "Expiry settlement failed.", {
         id: toastId,
       });
     } finally {
@@ -648,47 +651,48 @@ export function BreachBoard({
     .map((t) => `${tileCol(t) * 100 + 50},${tileRow(t) * 100 + 50}`)
     .join(" ");
 
-  const activeVectorColor = useShield ? "#F5B800" : "#38BDF8";
+  // Restrained, mature path color: Chalk-Titanium by default, Signal Amber when Aegis Shield is armed
+  const activeVectorColor = useShield ? "#E5A00D" : "#E8EEF7";
 
   return (
     <>
       {/* =====================================================================
-          CENTER HERO STAGE — PHYSICAL 4×4 VAULT DOOR FLOATING IN WORLD
+          CENTER HERO STAGE — MACHINED 4×4 TUNGSTEN VAULT DOOR
          ===================================================================== */}
-      <section className="relative flex flex-col items-center justify-between gap-3 py-1">
-        {/* Diegetic Sector Header Strip (Zero SaaS box wrapper) */}
+      <section className="relative flex flex-col items-center justify-between gap-2.5 py-0.5">
+        {/* Clean Single-Row Sector Header */}
         <div className="flex w-full max-w-[468px] flex-nowrap items-center justify-between gap-2 xl:max-w-[508px]">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="truncate font-display text-lg font-bold tracking-[0.09em] text-white uppercase sm:text-xl xl:text-[22px]">
+              <h1 className="truncate font-display text-lg font-bold tracking-[0.1em] text-[#F1F4F8] uppercase sm:text-xl xl:text-[22px]">
                 {sectorTitle}
               </h1>
               {isAudited && (
-                <span className="chamfer-sm inline-flex shrink-0 items-center gap-1 whitespace-nowrap bg-emerald-500/18 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.45)_inset]">
-                  <CheckCircle weight="fill" className="h-3 w-3" />
-                  {isSim ? "CRACKED" : "KMS VERIFIED"}
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] bg-[#22B573]/14 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-[#22B573] uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.38)_inset]">
+                  <Check weight="bold" className="h-3 w-3" />
+                  {isSim ? "Cracked" : "KMS Verified"}
                 </span>
               )}
             </div>
-            <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] tracking-wider text-slate-400">
+            <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] tracking-wider text-[#7D8796]">
               <span className="truncate">
                 {isSim
-                  ? "LOCAL FHE SIMULATOR"
+                  ? "Local FHE parity engine"
                   : vault!.mode === 0
-                    ? "ZERO-HUMAN FHE RNG"
-                    : "ENCRYPTED ARCHITECT VAULT"}
+                    ? "On-chain Genesis RNG"
+                    : "Encrypted Architect vault"}
               </span>
-              <span className="text-slate-600">//</span>
+              <span className="text-[#3C4554]">·</span>
               <span
-                className={`shrink-0 font-bold tabular-nums ${
+                className={`shrink-0 font-semibold tabular-nums ${
                   steps.length === 4
                     ? useShield
-                      ? "text-amber-300"
-                      : "text-emerald-400"
-                    : "text-sky-400"
+                      ? "text-[#E5A00D]"
+                      : "text-[#F1F4F8]"
+                    : "text-[#8B95A5]"
                 }`}
               >
-                VECTOR {steps.length}/4 {steps.length === 4 ? "ARMED" : ""}
+                Path {steps.length}/4{steps.length === 4 ? " ready" : ""}
               </span>
             </div>
           </div>
@@ -698,19 +702,19 @@ export function BreachBoard({
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  className="chamfer-sm inline-flex h-7 items-center gap-1 bg-[#0E1420]/90 px-2.5 font-mono text-[10px] font-semibold text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] hover:text-white"
+                  className="inline-flex h-7 items-center gap-1 rounded-[2px] bg-[#0C1017] px-2.5 font-mono text-[10px] font-medium text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-colors hover:bg-[#141A24] hover:text-[#F1F4F8] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D]"
                 >
-                  <Info className="h-3.5 w-3.5 text-sky-400" />
-                  BRIEFING
+                  <Info className="h-3.5 w-3.5 text-[#8B95A5]" />
+                  Rules
                 </button>
               </TooltipTrigger>
               <TooltipContent className="max-w-xs space-y-1 p-3">
-                <p className="font-display text-xs font-bold tracking-wider text-white uppercase">
-                  Breach Rules
+                <p className="font-display text-xs font-bold tracking-wider text-[#F1F4F8] uppercase">
+                  How to Breach
                 </p>
-                <p>1. Click or drag 4 orthogonal tiles starting on the outer ring (0xF99F).</p>
-                <p>2. Reach the hidden Core in the glowing 2×2 center bay (B2–C3) to win the pot.</p>
-                <p>3. Hit traps disarm silently; dying reveals only tiles you stepped on.</p>
+                <p>1. Click or drag 4 orthogonal tiles starting on the outer perimeter (0xF99F).</p>
+                <p>2. Reach the hidden Core inside the 2×2 center bay (B2–C3) to claim the pot.</p>
+                <p>3. Triggered traps disarm permanently; dying reveals only tiles you stepped on.</p>
               </TooltipContent>
             </Tooltip>
 
@@ -721,10 +725,10 @@ export function BreachBoard({
                   sfx.click();
                   onOpenAudit();
                 }}
-                className="chamfer-sm inline-flex h-7 items-center gap-1 bg-emerald-400 px-2.5 font-display text-[10px] font-bold tracking-[0.1em] text-slate-950 uppercase transition-[transform,background-color] duration-150 hover:bg-emerald-300 active:scale-[0.96]"
+                className="chamfer-sm inline-flex h-7 items-center gap-1 bg-[#22B573] px-2.5 font-display text-[10px] font-bold tracking-[0.12em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#2BC781] active:scale-[0.96]"
               >
                 <Eye weight="bold" className="h-3.5 w-3.5" />
-                {isAudited ? "KMS PROOF" : "VERIFY BOARD"}
+                {isAudited ? "KMS Proof" : "Verify Board"}
               </button>
             )}
 
@@ -733,14 +737,14 @@ export function BreachBoard({
                 type="button"
                 onClick={handleTriggerExpiry}
                 disabled={triggeringExpiry || !isConnected || wrongChain}
-                className="chamfer-sm inline-flex h-7 items-center gap-1 bg-amber-400 px-2.5 font-display text-[10px] font-bold tracking-[0.1em] text-slate-950 uppercase disabled:opacity-45"
+                className="chamfer-sm inline-flex h-7 items-center gap-1 bg-[#E5A00D] px-2.5 font-display text-[10px] font-bold tracking-[0.12em] text-[#07090C] uppercase disabled:opacity-45"
               >
                 {triggeringExpiry ? (
                   <SpinnerGap className="h-3 w-3 animate-spin" />
                 ) : (
                   <Clock weight="bold" className="h-3 w-3" />
                 )}
-                SETTLE EXPIRY
+                Settle Expiry
               </button>
             )}
           </div>
@@ -754,11 +758,11 @@ export function BreachBoard({
               initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
-              className="chamfer-sm flex w-full max-w-[468px] items-center justify-between gap-3 bg-emerald-500/15 px-3.5 py-2 shadow-[0_0_0_1px_rgba(16,185,129,0.5)_inset] xl:max-w-[508px]"
+              className="flex w-full max-w-[468px] items-center justify-between gap-3 rounded-[2px] bg-[#22B573]/12 px-3 py-1.5 shadow-[0_0_0_1px_rgba(34,181,115,0.45)_inset] xl:max-w-[508px]"
             >
-              <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-emerald-300">
-                <Trophy weight="fill" className="h-4 w-4 shrink-0" />
-                CORE BREACHED ON RAID #{winningDecryptedRaid.raidId}
+              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-[#22B573]">
+                <VaultCoreIcon className="h-4 w-4 shrink-0" />
+                Core breached on Raid #{winningDecryptedRaid.raidId}
               </div>
               <button
                 type="button"
@@ -766,10 +770,9 @@ export function BreachBoard({
                   sfx.click();
                   onOpenAudit(winningDecryptedRaid);
                 }}
-                className="chamfer-sm inline-flex items-center gap-1 bg-emerald-400 px-3 py-1 font-display text-[10px] font-bold tracking-wider text-slate-950 uppercase hover:bg-emerald-300"
+                className="chamfer-sm inline-flex items-center gap-1 bg-[#22B573] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[#07090C] uppercase hover:bg-[#2BC781]"
               >
-                <Sparkle weight="fill" className="h-3 w-3" />
-                FINALIZE & AUDIT
+                Finalize Audit
               </button>
             </motion.div>
           ) : debriefBanner ? (
@@ -778,37 +781,56 @@ export function BreachBoard({
               initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0 }}
-              className={`chamfer-sm w-full max-w-[468px] px-3.5 py-2 xl:max-w-[508px] ${
-                debriefBanner.tone === "emerald"
-                  ? "bg-emerald-500/15 shadow-[0_0_0_1px_rgba(16,185,129,0.5)_inset]"
+              className={`w-full max-w-[468px] rounded-[2px] px-3 py-1.5 xl:max-w-[508px] ${
+                debriefBanner.tone === "core"
+                  ? "bg-[#22B573]/12 shadow-[0_0_0_1px_rgba(34,181,115,0.45)_inset]"
                   : debriefBanner.tone === "crimson"
-                    ? "bg-rose-500/15 shadow-[0_0_0_1px_rgba(244,63,94,0.5)_inset]"
-                    : "bg-sky-500/15 shadow-[0_0_0_1px_rgba(56,189,248,0.45)_inset]"
+                    ? "bg-[#E04646]/12 shadow-[0_0_0_1px_rgba(224,70,70,0.45)_inset]"
+                    : "bg-[#121721] shadow-[0_0_0_1px_rgba(241,244,248,0.14)_inset]"
               }`}
             >
               <div
-                className={`font-display text-xs font-bold tracking-[0.1em] uppercase ${
-                  debriefBanner.tone === "emerald"
-                    ? "text-emerald-300"
+                className={`font-display text-xs font-bold tracking-[0.08em] uppercase ${
+                  debriefBanner.tone === "core"
+                    ? "text-[#22B573]"
                     : debriefBanner.tone === "crimson"
-                      ? "text-rose-300"
-                      : "text-sky-300"
+                      ? "text-[#F27A7A]"
+                      : "text-[#F1F4F8]"
                 }`}
               >
                 {debriefBanner.title}
               </div>
-              <div className="font-mono text-[10px] text-slate-300/85">{debriefBanner.sub}</div>
+              <div className="font-mono text-[10px] text-[#B8C2D1]">{debriefBanner.sub}</div>
             </motion.div>
           ) : null}
         </AnimatePresence>
 
-        {/* PHYSICAL 4×4 ARMORED VAULT CHASSIS */}
-        <div className="relative w-full max-w-[468px] xl:max-w-[508px]" style={{ perspective: 1200 }}>
-          {/* Precision 4-Corner Illuminated Targeting Reticles */}
-          <span className="pointer-events-none absolute -top-2 -left-2 z-20 h-4 w-4 border-t-2 border-l-2 border-emerald-400/60" />
-          <span className="pointer-events-none absolute -top-2 -right-2 z-20 h-4 w-4 border-t-2 border-r-2 border-emerald-400/60" />
-          <span className="pointer-events-none absolute -bottom-2 -left-2 z-20 h-4 w-4 border-b-2 border-l-2 border-emerald-400/60" />
-          <span className="pointer-events-none absolute -bottom-2 -right-2 z-20 h-4 w-4 border-b-2 border-r-2 border-emerald-400/60" />
+        {/* PHYSICAL 4×4 MILLED TUNGSTEN VAULT CHASSIS */}
+        <div
+          className="relative w-full max-w-[462px] xl:max-w-[504px]"
+          style={{ perspective: 1200 }}
+        >
+          {/* Precision 4-Corner Architectural Framing Marks */}
+          <span
+            className={`pointer-events-none absolute -top-1.5 -left-1.5 z-20 h-3.5 w-3.5 border-t border-l transition-colors duration-200 ${
+              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute -top-1.5 -right-1.5 z-20 h-3.5 w-3.5 border-t border-r transition-colors duration-200 ${
+              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute -bottom-1.5 -left-1.5 z-20 h-3.5 w-3.5 border-b border-l transition-colors duration-200 ${
+              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute -bottom-1.5 -right-1.5 z-20 h-3.5 w-3.5 border-b border-r transition-colors duration-200 ${
+              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
+            }`}
+          />
 
           <motion.div
             ref={boardRef}
@@ -819,20 +841,20 @@ export function BreachBoard({
               shakeBoard ? "animate-trap-shake" : ""
             } ${isDragging ? "cursor-grabbing" : ""} ${
               useShield
-                ? "bg-[#111012]/95 shadow-[0_0_0_1.5px_rgba(245,184,0,0.6)_inset,0_28px_80px_-14px_rgba(245,184,0,0.28)]"
+                ? "bg-[#110F0B]/95 shadow-[0_0_0_1px_rgba(229,160,13,0.52)_inset,0_28px_80px_-18px_rgba(229,160,13,0.2)]"
                 : isAudited
-                  ? "bg-[#091212]/95 shadow-[0_0_0_1.5px_rgba(16,185,129,0.55)_inset,0_28px_80px_-14px_rgba(16,185,129,0.24)]"
-                  : "bg-[#080C14]/92 shadow-[0_0_0_1px_rgba(255,255,255,0.12)_inset,0_32px_90px_-18px_rgba(0,0,0,0.98)]"
+                  ? "bg-[#09100E]/95 shadow-[0_0_0_1px_rgba(34,181,115,0.45)_inset,0_28px_80px_-18px_rgba(34,181,115,0.16)]"
+                  : "bg-[#0A0D13]/96 shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset,0_32px_90px_-18px_rgba(0,0,0,0.98)]"
             }`}
           >
-            {/* Recessed Glowing 2x2 Core Containment Chamber (center crosshair is mathematically collision-free with all orthogonal conduits) */}
-            <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-emerald-400/45 bg-emerald-500/[0.025] shadow-[0_0_40px_-12px_rgba(16,185,129,0.35)_inset]">
-              <span className="chamfer-sm absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap bg-[#070B12]/95 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.16em] text-emerald-400/85 uppercase shadow-[0_0_0_1px_rgba(16,185,129,0.38)_inset]">
-                CORE · 0x0660
+            {/* Recessed 2x2 Core Containment Bay (center 0x0660 badge is mathematically collision-free with all orthogonal paths) */}
+            <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-[#22B573]/38 bg-[#22B573]/[0.018]">
+              <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[2px] bg-[#07090C]/95 px-2 py-0.5 font-mono text-[8px] font-semibold tracking-[0.16em] text-[#22B573]/85 uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.34)_inset]">
+                Core · 0x0660
               </span>
             </div>
 
-            {/* High-Voltage SVG Plasma Conduit + Chamfered Diamond Step Markers */}
+            {/* Precision SVG Vector Conduit + Chamfered Diamond Step Badges */}
             {steps.length > 0 && (
               <svg
                 viewBox="0 0 400 400"
@@ -844,16 +866,16 @@ export function BreachBoard({
                       points={svgPoints}
                       fill="none"
                       stroke={activeVectorColor}
-                      strokeWidth="14"
+                      strokeWidth="12"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeOpacity="0.2"
+                      strokeOpacity="0.14"
                     />
                     <polyline
                       points={svgPoints}
                       fill="none"
                       stroke={activeVectorColor}
-                      strokeWidth="4.5"
+                      strokeWidth="4"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       strokeDasharray="10 8"
@@ -870,22 +892,21 @@ export function BreachBoard({
                     .join("/");
                   return (
                     <g key={tile}>
-                      {/* Octagonal tactical lock badge */}
                       <polygon
-                        points={`${cx},${cy - 22} ${cx + 22},${cy} ${cx},${cy + 22} ${cx - 22},${cy}`}
-                        fill="#06080D"
+                        points={`${cx},${cy - 21} ${cx + 21},${cy} ${cx},${cy + 21} ${cx - 21},${cy}`}
+                        fill="#07090C"
                         stroke={activeVectorColor}
-                        strokeWidth="2.5"
+                        strokeWidth="2.2"
                       />
                       <polygon
-                        points={`${cx},${cy - 16} ${cx + 16},${cy} ${cx},${cy + 16} ${cx - 16},${cy}`}
+                        points={`${cx},${cy - 15} ${cx + 15},${cy} ${cx},${cy + 15} ${cx - 15},${cy}`}
                         fill={activeVectorColor}
                       />
                       <text
                         x={cx}
                         y={cy + 4.5}
                         textAnchor="middle"
-                        fill="#05070B"
+                        fill="#07090C"
                         fontSize={label.length > 1 ? "10.5" : "13"}
                         fontWeight="800"
                         fontFamily="Chakra Petch, sans-serif"
@@ -898,28 +919,28 @@ export function BreachBoard({
               </svg>
             )}
 
-            {/* In-World Floating Combat Callouts */}
+            {/* Floating Combat Callouts */}
             <div className="pointer-events-none absolute inset-3 z-30">
               <AnimatePresence>
                 {callouts.map((c) => (
                   <motion.div
                     key={c.id}
-                    initial={{ opacity: 0, y: 10, scale: 0.85 }}
+                    initial={{ opacity: 0, y: 10, scale: 0.88 }}
                     animate={{ opacity: 1, y: -22, scale: 1 }}
-                    exit={{ opacity: 0, y: -38, filter: "blur(3px)" }}
-                    transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+                    exit={{ opacity: 0, y: -36, filter: "blur(3px)" }}
+                    transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }}
                     style={{
                       left: `${((tileCol(c.tile) + 0.5) / 4) * 100}%`,
                       top: `${((tileRow(c.tile) + 0.35) / 4) * 100}%`,
                     }}
-                    className={`chamfer-sm absolute -translate-x-1/2 whitespace-nowrap px-2.5 py-1 font-display text-[11px] font-bold tracking-[0.1em] uppercase shadow-xl ${
-                      c.tone === "emerald"
-                        ? "bg-emerald-400 text-slate-950"
+                    className={`chamfer-sm absolute -translate-x-1/2 whitespace-nowrap px-2.5 py-1 font-display text-[10px] font-bold tracking-[0.12em] uppercase shadow-xl ${
+                      c.tone === "core"
+                        ? "bg-[#22B573] text-[#07090C]"
                         : c.tone === "amber"
-                          ? "bg-amber-400 text-slate-950"
+                          ? "bg-[#E5A00D] text-[#07090C]"
                           : c.tone === "crimson"
-                            ? "bg-rose-500 text-white"
-                            : "bg-sky-400 text-slate-950"
+                            ? "bg-[#E04646] text-[#F1F4F8]"
+                            : "bg-[#F1F4F8] text-[#07090C]"
                     }`}
                   >
                     {c.text}
@@ -928,7 +949,7 @@ export function BreachBoard({
               </AnimatePresence>
             </div>
 
-            {/* 16 Chamfered Armored Vault Plates */}
+            {/* 16 Machined Tungsten Vault Plates (zero noisy padlock spam!) */}
             <div className="relative grid h-full w-full grid-cols-4 grid-rows-4 gap-2">
               {Array.from({ length: 16 }, (_, tile) => {
                 const isInPath = steps.includes(tile);
@@ -946,38 +967,38 @@ export function BreachBoard({
                 const freshIdx = freshRevealTiles.indexOf(tile);
 
                 let plateCls =
-                  "bg-gradient-to-b from-[#151C2B] to-[#0D121D] armor-hatch shadow-[0_1px_0_0_rgba(255,255,255,0.08)_inset,0_0_0_1px_rgba(255,255,255,0.07)_inset]";
+                  "bg-gradient-to-b from-[#141923] to-[#0D1119] armor-hatch shadow-[0_1px_0_0_rgba(241,244,248,0.06)_inset,0_0_0_1px_rgba(241,244,248,0.06)_inset]";
 
                 if (auditCore) {
                   plateCls =
-                    "bg-gradient-to-b from-emerald-500/28 to-emerald-950/60 shadow-[0_0_0_1.5px_rgba(16,185,129,0.9)_inset,0_0_28px_-4px_rgba(16,185,129,0.65)]";
+                    "bg-gradient-to-b from-[#22B573]/24 to-[#0B1F17] shadow-[0_0_0_1.5px_rgba(34,181,115,0.85)_inset,0_0_26px_-6px_rgba(34,181,115,0.45)]";
                 } else if (auditArmedTrap) {
                   plateCls =
-                    "bg-gradient-to-b from-rose-500/25 to-rose-950/55 shadow-[0_0_0_1.5px_rgba(244,63,94,0.85)_inset]";
+                    "bg-gradient-to-b from-[#E04646]/22 to-[#210D10] shadow-[0_0_0_1.5px_rgba(224,70,70,0.8)_inset]";
                 } else if (auditDisarmedTrap) {
                   plateCls =
-                    "bg-gradient-to-b from-amber-500/20 to-amber-950/40 shadow-[0_0_0_1px_rgba(245,184,0,0.6)_inset]";
+                    "bg-gradient-to-b from-[#E5A00D]/16 to-[#1A1409] shadow-[0_0_0_1px_rgba(229,160,13,0.52)_inset]";
                 } else if (intelTrap) {
                   plateCls =
-                    "bg-gradient-to-b from-rose-500/20 to-rose-950/45 shadow-[0_0_0_1.5px_rgba(244,63,94,0.65)_inset]";
+                    "bg-gradient-to-b from-[#E5A00D]/16 to-[#1A1409] shadow-[0_0_0_1px_rgba(229,160,13,0.52)_inset]";
                 } else if (intelSafe) {
                   plateCls =
-                    "bg-gradient-to-b from-emerald-500/18 to-emerald-950/35 shadow-[0_0_0_1px_rgba(16,185,129,0.55)_inset]";
+                    "bg-gradient-to-b from-[#22B573]/16 to-[#0D1A15] shadow-[0_0_0_1px_rgba(34,181,115,0.48)_inset]";
                 } else if (isNextCandidate) {
                   plateCls =
                     steps.length === 0
-                      ? "bg-gradient-to-b from-[#162235] to-[#0E1624] shadow-[0_1px_0_0_rgba(56,189,248,0.22)_inset,0_0_0_1px_rgba(56,189,248,0.34)_inset] hover:from-[#1B2C44] hover:shadow-[0_0_0_1.5px_rgba(56,189,248,0.75)_inset]"
-                      : "bg-gradient-to-b from-[#192B42] to-[#101C2E] shadow-[0_0_0_1.5px_rgba(56,189,248,0.6)_inset] hover:from-[#213856] hover:shadow-[0_0_0_1.5px_rgba(125,211,252,0.95)_inset]";
+                      ? "bg-gradient-to-b from-[#171E2B] to-[#0F141D] shadow-[0_1px_0_0_rgba(241,244,248,0.16)_inset,0_0_0_1px_rgba(241,244,248,0.14)_inset] hover:from-[#1D2636] hover:shadow-[0_0_0_1px_rgba(229,160,13,0.55)_inset]"
+                      : "bg-gradient-to-b from-[#1A2231] to-[#111722] shadow-[0_0_0_1.5px_rgba(241,244,248,0.34)_inset] hover:from-[#212B3D] hover:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset]";
                 }
 
                 if (isInPath) {
                   plateCls = useShield
-                    ? "bg-gradient-to-b from-amber-400/24 to-amber-950/45 shadow-[0_0_0_1.5px_rgba(245,184,0,0.95)_inset,0_0_26px_-6px_rgba(245,184,0,0.55)]"
-                    : "bg-gradient-to-b from-sky-400/24 to-sky-950/45 shadow-[0_0_0_1.5px_rgba(56,189,248,0.95)_inset,0_0_26px_-6px_rgba(56,189,248,0.55)]";
+                    ? "bg-gradient-to-b from-[#E5A00D]/22 to-[#1B1408] shadow-[0_0_0_1.5px_rgba(229,160,13,0.9)_inset,0_0_24px_-8px_rgba(229,160,13,0.45)]"
+                    : "bg-gradient-to-b from-[#F1F4F8]/14 to-[#141A24] shadow-[0_0_0_1.5px_rgba(241,244,248,0.75)_inset]";
                 }
 
                 if (isPlaybackHit) {
-                  plateCls += " ring-2 ring-white/80";
+                  plateCls += " ring-2 ring-[#F1F4F8]/80";
                 }
 
                 return (
@@ -985,90 +1006,92 @@ export function BreachBoard({
                     key={tile}
                     type="button"
                     disabled={!canRaid}
+                    aria-label={`Tile ${tileCoord(tile)}`}
                     onPointerDown={() => handleTilePointerDown(tile)}
                     onPointerEnter={() => handleTilePointerEnter(tile)}
                     animate={
                       freshIdx >= 0
-                        ? { scale: [0.92, 1.04, 1], opacity: [0.65, 1, 1] }
+                        ? { scale: [0.93, 1.03, 1], opacity: [0.65, 1, 1] }
                         : undefined
                     }
                     transition={
                       freshIdx >= 0
-                        ? { duration: 0.3, delay: freshIdx * 0.04, ease: [0.23, 1, 0.32, 1] }
+                        ? { duration: 0.28, delay: freshIdx * 0.04, ease: [0.23, 1, 0.32, 1] }
                         : undefined
                     }
-                    className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus:outline-none ${plateCls} ${
+                    className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] ${plateCls} ${
                       canRaid ? "cursor-pointer active:scale-[0.95]" : "cursor-default"
                     }`}
                   >
-                    {/* Stenciled coordinate */}
-                    <span className="absolute top-1.5 left-2 font-mono text-[10px] font-bold text-slate-500">
+                    {/* Crisp Stenciled Coordinate */}
+                    <span
+                      className={`absolute top-1.5 left-2 font-mono text-[10px] font-semibold ${
+                        isInPath
+                          ? useShield
+                            ? "text-[#E5A00D]"
+                            : "text-[#F1F4F8]"
+                          : perimeter && steps.length === 0 && canRaid
+                            ? "text-[#8B95A5]"
+                            : "text-[#535D6E]"
+                      }`}
+                    >
                       {tileCoord(tile)}
                     </span>
 
-                    {/* Corner entry / core micro stencil */}
+                    {/* Quiet entry indicator notch on perimeter when idle */}
                     {perimeter && steps.length === 0 && canRaid && !intelTrap && !intelSafe && (
-                      <span className="absolute top-1.5 right-2 font-mono text-[8px] font-bold tracking-wider text-sky-400/80">
-                        IN
-                      </span>
-                    )}
-                    {!isAudited && inner && !isInPath && !auditCore && !intelTrap && !intelSafe && (
-                      <span className="absolute right-1.5 bottom-1.5 font-mono text-[7px] font-bold tracking-widest text-emerald-400/60">
-                        CORE?
-                      </span>
+                      <span className="absolute top-2 right-2 h-1 w-1 rounded-full bg-[#F1F4F8]/30" />
                     )}
 
-                    {/* Center Plate Emblem */}
+                    {/* Center Bespoke Tactical Emblem */}
                     {isInPath ? null : auditCore ? (
-                      <div className="flex flex-col items-center text-emerald-300">
-                        <Trophy weight="fill" className="h-7 w-7 drop-shadow-[0_0_12px_rgba(16,185,129,0.8)]" />
-                        <span className="mt-0.5 font-display text-[10px] font-bold tracking-[0.14em]">
+                      <div className="flex flex-col items-center text-[#22B573]">
+                        <VaultCoreIcon className="h-7 w-7 drop-shadow-[0_0_10px_rgba(34,181,115,0.55)]" />
+                        <span className="mt-1 font-display text-[9px] font-bold tracking-[0.16em]">
                           CORE
                         </span>
                       </div>
                     ) : auditArmedTrap ? (
-                      <div className="flex flex-col items-center text-rose-400">
-                        <Skull weight="fill" className="h-6 w-6" />
-                        <span className="mt-0.5 font-display text-[9px] font-bold tracking-wider">
+                      <div className="flex flex-col items-center text-[#E04646]">
+                        <DeadfallTrapIcon state="armed" className="h-6 w-6" />
+                        <span className="mt-1 font-display text-[9px] font-bold tracking-[0.12em]">
                           DEADFALL
                         </span>
                       </div>
-                    ) : auditDisarmedTrap ? (
-                      <div className="flex flex-col items-center text-amber-300">
-                        <WarningOctagon weight="duotone" className="h-6 w-6" />
-                        <span className="mt-0.5 font-display text-[9px] font-bold tracking-wider">
-                          DISARMED
-                        </span>
-                      </div>
-                    ) : intelTrap ? (
-                      <div className="flex flex-col items-center text-rose-400">
-                        <Skull weight="duotone" className="h-6 w-6" />
-                        <span className="mt-0.5 font-display text-[9px] font-bold tracking-wider">
+                    ) : auditDisarmedTrap || intelTrap ? (
+                      <div className="flex flex-col items-center text-[#E5A00D]">
+                        <DeadfallTrapIcon state="disarmed" className="h-6 w-6" />
+                        <span className="mt-1 font-display text-[9px] font-bold tracking-[0.12em]">
                           DISARMED
                         </span>
                       </div>
                     ) : intelSafe ? (
-                      <div className="flex flex-col items-center text-emerald-400">
-                        <CheckCircle weight="duotone" className="h-5 w-5" />
-                        <span className="mt-0.5 font-display text-[9px] font-bold tracking-wider">
+                      <div className="flex flex-col items-center text-[#22B573]">
+                        <ClearIntelIcon className="h-5 w-5" />
+                        <span className="mt-1 font-display text-[9px] font-bold tracking-[0.14em]">
                           CLEAR
                         </span>
                       </div>
                     ) : isAudited ? (
-                      <span className="font-mono text-[8px] font-bold tracking-[0.18em] text-slate-600/80">
-                        CLEAR
+                      <span className="font-mono text-[8px] font-medium tracking-[0.18em] text-[#4C5566] uppercase">
+                        Clear
                       </span>
                     ) : (
-                      <div className="flex flex-col items-center opacity-55">
-                        <LockSimple weight="bold" className="h-4 w-4 text-slate-500" />
-                      </div>
+                      /* Machined tungsten center rivet (quiet, high-craft hardware feel) */
+                      <span
+                        className={`h-1.5 w-1.5 rotate-45 ${
+                          inner
+                            ? "bg-[#22B573]/30 shadow-[0_0_0_1px_rgba(34,181,115,0.28)]"
+                            : "bg-[#F1F4F8]/10"
+                        }`}
+                      />
                     )}
                   </motion.button>
                 );
               })}
             </div>
 
-            {/* Cinematic 4-Stage Sepolia Ciphertext Lock-In Overlay */}
+            {/* 4-Stage Sepolia Ciphertext Lock-In Overlay */}
             <AnimatePresence>
               {breachPhase > 0 && (
                 <motion.div
@@ -1076,15 +1099,15 @@ export function BreachBoard({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.97, filter: "blur(4px)" }}
                   transition={{ duration: 0.2 }}
-                  className="chamfer-md absolute inset-0 z-40 flex flex-col justify-between overflow-hidden bg-[#060910]/96 p-5 shadow-[0_0_0_1.5px_rgba(56,189,248,0.5)_inset] backdrop-blur-md"
+                  className="chamfer-md absolute inset-0 z-40 flex flex-col justify-between overflow-hidden bg-[#07090C]/96 p-5 shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset] backdrop-blur-md"
                 >
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-sky-400/20 to-transparent animate-scanline" />
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#E5A00D]/14 to-transparent animate-scanline" />
                   <div>
-                    <div className="flex items-center gap-2 font-display text-sm font-bold tracking-[0.16em] text-sky-300 uppercase">
+                    <div className="flex items-center gap-2 font-display text-sm font-bold tracking-[0.16em] text-[#E5A00D] uppercase">
                       <SpinnerGap className="h-4 w-4 animate-spin" />
-                      ENCRYPTED BREACH IN FLIGHT
+                      Encrypted Breach in Flight
                     </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                    <p className="mt-0.5 font-mono text-[11px] text-[#8B95A5]">
                       Executing blind FHEVM state transition on Sepolia...
                     </p>
                   </div>
@@ -1096,30 +1119,30 @@ export function BreachBoard({
                       return (
                         <li
                           key={stage.id}
-                          className={`chamfer-sm flex items-start gap-3 p-2.5 transition-[background-color,box-shadow,opacity] duration-200 ${
+                          className={`flex items-start gap-3 rounded-[2px] p-2.5 transition-[background-color,box-shadow,opacity] duration-200 ${
                             done
-                              ? "bg-emerald-500/14 shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset]"
+                              ? "bg-[#22B573]/12 shadow-[0_0_0_1px_rgba(34,181,115,0.38)_inset]"
                               : active
-                                ? "bg-sky-500/14 shadow-[0_0_0_1px_rgba(56,189,248,0.5)_inset]"
+                                ? "bg-[#E5A00D]/12 shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
                                 : "bg-white/[0.02] opacity-40"
                           }`}
                         >
                           <div className="mt-0.5 shrink-0">
                             {done ? (
-                              <CheckCircle weight="fill" className="h-4 w-4 text-emerald-400" />
+                              <Check weight="bold" className="h-4 w-4 text-[#22B573]" />
                             ) : active ? (
-                              <SpinnerGap className="h-4 w-4 animate-spin text-sky-400" />
+                              <SpinnerGap className="h-4 w-4 animate-spin text-[#E5A00D]" />
                             ) : (
-                              <span className="flex h-4 w-4 items-center justify-center border border-slate-600 font-mono text-[9px] text-slate-500">
+                              <span className="flex h-4 w-4 items-center justify-center border border-[#3C4554] font-mono text-[9px] text-[#6D7788]">
                                 {stage.id}
                               </span>
                             )}
                           </div>
                           <div>
-                            <div className="font-display text-xs font-bold tracking-wider text-slate-100">
+                            <div className="font-display text-xs font-bold tracking-wider text-[#F1F4F8]">
                               {stage.title}
                             </div>
-                            <div className="font-mono text-[10px] text-slate-400">{stage.sub}</div>
+                            <div className="font-mono text-[10px] text-[#8B95A5]">{stage.sub}</div>
                           </div>
                         </li>
                       );
@@ -1131,7 +1154,7 @@ export function BreachBoard({
                       href={etherscanTxUrl(lastTxHash)}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-mono text-[11px] text-sky-400 underline underline-offset-2"
+                      className="font-mono text-[11px] text-[#E5A00D] underline underline-offset-2"
                     >
                       Sepolia Tx: {shortHex(lastTxHash, 8, 6)} ↗
                     </a>
@@ -1142,63 +1165,62 @@ export function BreachBoard({
           </motion.div>
         </div>
 
-        {/* Dynamic Matched Legend Strip */}
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 font-mono text-[10px] text-slate-400">
+        {/* Clean Restrained Legend */}
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 font-mono text-[10px] text-[#7D8796]">
           <span className="inline-flex items-center gap-1.5">
             <span
-              className={`h-2.5 w-2.5 rotate-45 ${
-                useShield ? "bg-amber-400" : "bg-sky-400"
-              }`}
+              className={`h-2 w-2 rotate-45 ${useShield ? "bg-[#E5A00D]" : "bg-[#E8EEF7]"}`}
             />
-            {useShield ? "Shielded Vector (Armed)" : "Breach Vector (1→4)"}
+            {useShield ? "Shielded Path" : "Raid Path (1–4)"}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 bg-emerald-400/35 shadow-[0_0_0_1px_rgba(16,185,129,0.8)_inset]" />
-            Clear Intel
+            <span className="h-2 w-2 bg-[#22B573]" />
+            Core / Clear
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 bg-rose-500/35 shadow-[0_0_0_1px_rgba(244,63,94,0.8)_inset]" />
+            <span className="h-2 w-2 bg-[#E5A00D]" />
             Disarmed Trap
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 bg-[#151C2B] shadow-[0_0_0_1px_rgba(255,255,255,0.16)_inset]" />
-            Encrypted Fog
+            <span className="h-2 w-2 bg-[#E04646]" />
+            Armed Deadfall
           </span>
         </div>
       </section>
 
       {/* =====================================================================
-          RIGHT WING — FLOATING TACTICAL LOADOUT & LIVE CIPHERTEXT TELEMETRY
+          RIGHT WING — DE-BOXED TACTICAL LOADOUT & LIVE CIPHERTEXT TELEMETRY
          ===================================================================== */}
       <aside className="flex flex-col gap-2.5 lg:h-[calc(100dvh-84px)] lg:max-h-[780px]">
-        {/* Bounty Telemetry Header */}
-        <div className="chamfer-md bg-[#0B0F18]/90 p-3.5 shadow-[0_0_0_1px_rgba(255,255,255,0.09)_inset]">
+        {/* Primary Tactical Loadout Panel */}
+        <div className="chamfer-md bg-[#0C1017]/94 p-3.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
+          {/* Bounty Header */}
           <div className="flex items-start justify-between">
             <div>
-              <div className="font-mono text-[9px] font-bold tracking-[0.18em] text-amber-400/80 uppercase">
-                VAULT BOUNTY JACKPOT
+              <div className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[#7D8796] uppercase">
+                Vault Bounty
               </div>
-              <div className="mt-0.5 flex items-baseline gap-1.5 font-display tabular-nums">
-                <span className="text-[28px] leading-none font-bold tracking-tight text-amber-300">
+              <div className="mt-1 flex items-center gap-1.5 font-display tabular-nums">
+                <DchipIcon className="h-5 w-5 text-[#E5A00D]" />
+                <span className="text-[28px] leading-none font-bold tracking-tight text-[#F1F4F8]">
                   {displayPot}
                 </span>
-                <span className="font-mono text-xs font-bold text-amber-500/80">dCHIP</span>
+                <span className="font-mono text-[11px] font-semibold text-[#E5A00D]">dCHIP</span>
               </div>
             </div>
             <div className="text-right font-mono text-[10px] tabular-nums">
-              <div className="text-slate-500 uppercase">ENTRY STAKE</div>
-              <div className="mt-0.5 text-sm font-bold text-white">{displayEntry} dCHIP</div>
+              <div className="text-[#6D7788] uppercase">Entry</div>
+              <div className="mt-0.5 text-sm font-semibold text-[#D5DDE8]">{displayEntry} dCHIP</div>
             </div>
           </div>
 
-          {/* Vector Slots + Undo/Clear */}
-          <div className="mt-3 border-t border-white/[0.07] pt-2.5">
+          {/* 4-Step Path Sequence */}
+          <div className="mt-3 border-t border-white/[0.08] pt-2.5">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold tracking-[0.14em] text-slate-200 uppercase">
-                <Lightning weight="fill" className="h-3.5 w-3.5 text-amber-400" />
-                BREACH VECTOR
+              <span className="font-display text-[11px] font-bold tracking-[0.14em] text-[#D5DDE8] uppercase">
+                Breach Path
               </span>
-              <div className="flex items-center gap-2 font-mono text-[10px]">
+              <div className="flex items-center gap-2.5 font-mono text-[10px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1206,10 +1228,10 @@ export function BreachBoard({
                     setSteps((s) => s.slice(0, -1));
                   }}
                   disabled={steps.length === 0 || !canRaid}
-                  className="inline-flex items-center gap-1 text-slate-400 hover:text-white disabled:opacity-30"
+                  className="inline-flex items-center gap-1 text-[#7D8796] hover:text-[#F1F4F8] disabled:opacity-30"
                 >
                   <ArrowCounterClockwise className="h-3 w-3" />
-                  UNDO
+                  Undo
                 </button>
                 <button
                   type="button"
@@ -1218,10 +1240,10 @@ export function BreachBoard({
                     setSteps([]);
                   }}
                   disabled={steps.length === 0 || !canRaid}
-                  className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-300 disabled:opacity-30"
+                  className="inline-flex items-center gap-1 text-[#7D8796] hover:text-[#F27A7A] disabled:opacity-30"
                 >
                   <Trash className="h-3 w-3" />
-                  CLEAR
+                  Clear
                 </button>
               </div>
             </div>
@@ -1233,15 +1255,15 @@ export function BreachBoard({
                 return (
                   <div
                     key={idx}
-                    className={`chamfer-sm py-1.5 text-center transition-[background-color,box-shadow] duration-150 ${
+                    className={`rounded-[2px] py-1.5 text-center transition-[background-color,box-shadow] duration-150 ${
                       filled
                         ? useShield
-                          ? "bg-amber-400/18 text-amber-200 shadow-[0_0_0_1px_rgba(245,184,0,0.6)_inset]"
-                          : "bg-sky-400/18 text-sky-200 shadow-[0_0_0_1px_rgba(56,189,248,0.6)_inset]"
-                        : "bg-[#06090F] text-slate-600 shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset]"
+                          ? "bg-[#E5A00D]/16 text-[#F5CA5C] shadow-[0_0_0_1px_rgba(229,160,13,0.55)_inset]"
+                          : "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.28)_inset]"
+                        : "bg-[#080B10] text-[#4C5566] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]"
                     }`}
                   >
-                    <div className="font-mono text-[8px] tracking-widest text-slate-500">
+                    <div className="font-mono text-[8px] tracking-widest text-[#5A6577]">
                       0{idx + 1}
                     </div>
                     <div className="font-display text-[15px] leading-tight font-bold tabular-nums">
@@ -1253,56 +1275,55 @@ export function BreachBoard({
             </div>
           </div>
 
-          {/* PHYSICAL AEGIS SHIELD ARMING LATCH (Military Perk Module — ZERO iOS toggle!) */}
+          {/* Physical Aegis Shield Arming Latch */}
           <button
             type="button"
             disabled={!canRaid}
             onClick={handleToggleShield}
-            className={`chamfer-sm relative mt-2.5 flex w-full overflow-hidden text-left transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus:outline-none active:scale-[0.985] disabled:opacity-45 ${
+            className={`relative mt-2.5 flex w-full overflow-hidden rounded-[2px] text-left transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.985] disabled:opacity-45 ${
               useShield
-                ? "bg-[#1A1509] shadow-[0_0_0_1.5px_rgba(245,184,0,0.75)_inset,0_10px_28px_-10px_rgba(245,184,0,0.4)]"
-                : "bg-[#080C14] shadow-[0_0_0_1px_rgba(255,255,255,0.09)_inset] hover:bg-[#101725]"
+                ? "bg-[#161209] shadow-[0_0_0_1px_rgba(229,160,13,0.68)_inset]"
+                : "bg-[#080B10] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] hover:bg-[#101520]"
             }`}
           >
-            {/* Glowing Left Status LED Bar */}
             <span
-              className={`w-1.5 shrink-0 transition-colors duration-150 ${
-                useShield
-                  ? "bg-amber-400 shadow-[0_0_14px_rgba(245,184,0,0.95)]"
-                  : "bg-slate-700"
+              className={`w-1 shrink-0 transition-colors duration-150 ${
+                useShield ? "bg-[#E5A00D]" : "bg-[#28303F]"
               }`}
             />
             <div className="flex min-w-0 flex-1 flex-col">
               <div
-                className={`flex items-center justify-between gap-2 px-3 py-1 font-mono text-[9px] font-bold tracking-[0.12em] uppercase ${
+                className={`flex items-center justify-between gap-2 px-3 py-1 font-mono text-[9px] font-semibold tracking-[0.12em] uppercase ${
                   useShield
-                    ? "hazard-bar bg-amber-400/15 text-amber-300"
-                    : "bg-white/[0.02] text-slate-500"
+                    ? "hazard-bar bg-[#E5A00D]/12 text-[#E5A00D]"
+                    : "bg-white/[0.015] text-[#6D7788]"
                 }`}
               >
-                <span className="truncate whitespace-nowrap">PERK // ENCRYPTED</span>
+                <span className="truncate whitespace-nowrap">Encrypted Perk</span>
                 <span className="shrink-0 whitespace-nowrap">
-                  {useShield ? "● ARMED" : "○ STANDBY"}
+                  {useShield ? "● Armed" : "○ Standby"}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <ShieldPlus
-                    weight={useShield ? "fill" : "duotone"}
-                    className={`h-5 w-5 shrink-0 ${useShield ? "text-amber-400" : "text-slate-400"}`}
+                <div className="flex items-center gap-2.5">
+                  <AegisShieldIcon
+                    armed={useShield}
+                    className={`h-5 w-5 shrink-0 ${
+                      useShield ? "text-[#E5A00D]" : "text-[#6D7788]"
+                    }`}
                   />
                   <div>
-                    <div className="font-display text-xs font-bold tracking-[0.1em] text-white uppercase">
-                      AEGIS SHIELD
+                    <div className="font-display text-xs font-bold tracking-[0.1em] text-[#F1F4F8] uppercase">
+                      Aegis Shield
                     </div>
-                    <div className="font-mono text-[10px] text-slate-400">
-                      Absorbs 1 Deadfall & disarms it
+                    <div className="font-mono text-[10px] text-[#7D8796]">
+                      Absorbs 1 Deadfall and disarms it
                     </div>
                   </div>
                 </div>
                 <span
                   className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
-                    useShield ? "text-amber-300" : "text-slate-400"
+                    useShield ? "text-[#E5A00D]" : "text-[#7D8796]"
                   }`}
                 >
                   +{displayShield}
@@ -1311,11 +1332,11 @@ export function BreachBoard({
             </div>
           </button>
 
-          {/* Total Cost + CODM Slanted High-Contrast Primary Trigger */}
+          {/* Total Cost + Unified Authoritative Signal Amber Primary Trigger */}
           <div className="mt-2.5 flex items-center justify-between font-mono text-[11px] tabular-nums">
-            <span className="text-slate-400">TOTAL DEPLOY COST</span>
-            <span className="font-display text-sm font-bold text-white">
-              {displayTotalCost} <span className="font-mono text-[10px] text-amber-400">dCHIP</span>
+            <span className="text-[#7D8796]">Total Stake</span>
+            <span className="font-display text-sm font-bold text-[#F1F4F8]">
+              {displayTotalCost} <span className="font-mono text-[10px] text-[#E5A00D]">dCHIP</span>
             </span>
           </div>
 
@@ -1324,22 +1345,14 @@ export function BreachBoard({
               type="button"
               onClick={handleRunSimBreach}
               disabled={!canRaid || !pathCheck.valid || simPlaying}
-              className={`chamfer-cta mt-2 flex h-11 w-full items-center justify-center gap-2 font-display text-sm font-bold tracking-[0.16em] uppercase transition-[transform,background-color,box-shadow,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${
-                useShield
-                  ? "bg-[#F5B800] text-slate-950 shadow-[0_12px_32px_-8px_rgba(245,184,0,0.65)] hover:bg-[#FFC926]"
-                  : "bg-emerald-400 text-slate-950 shadow-[0_12px_32px_-8px_rgba(16,185,129,0.65)] hover:bg-emerald-300"
-              }`}
+              className="chamfer-sm mt-2 flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {simPlaying ? (
-                <SpinnerGap className="h-4 w-4 animate-spin" />
-              ) : (
-                <Crosshair weight="bold" className="h-4 w-4" />
-              )}
+              {simPlaying && <SpinnerGap className="h-4 w-4 animate-spin" />}
               {!canRaid
-                ? "SECTOR CRACKED"
+                ? "Vault Cracked"
                 : !pathCheck.valid
                   ? pathCheck.reason
-                  : "EXECUTE SIM BREACH"}
+                  : "Execute Sim Breach"}
             </button>
           ) : !isConnected ? (
             <div className="mt-2 flex flex-col gap-1.5">
@@ -1349,10 +1362,9 @@ export function BreachBoard({
                   sfx.click();
                   onOpenWalletModal();
                 }}
-                className="chamfer-cta flex h-11 w-full items-center justify-center gap-2 bg-emerald-400 font-display text-sm font-bold tracking-[0.16em] text-slate-950 uppercase shadow-[0_12px_32px_-8px_rgba(16,185,129,0.65)] transition-[transform,background-color] duration-150 hover:bg-emerald-300 active:scale-[0.97]"
+                className="chamfer-sm flex h-11 w-full items-center justify-center bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color] duration-150 hover:bg-[#F0B429] active:scale-[0.98]"
               >
-                <PlugsConnected weight="bold" className="h-4 w-4" />
-                CONNECT WALLET TO BREACH
+                Connect Wallet
               </button>
               <button
                 type="button"
@@ -1360,10 +1372,9 @@ export function BreachBoard({
                   sfx.shieldToggle(true);
                   onSwitchToSim();
                 }}
-                className="chamfer-sm flex h-8 w-full items-center justify-center gap-1.5 bg-amber-400/12 font-display text-[11px] font-bold tracking-[0.14em] text-amber-300 uppercase shadow-[0_0_0_1px_rgba(245,184,0,0.32)_inset] transition-[transform,background-color] duration-150 hover:bg-amber-400/20 active:scale-[0.97]"
+                className="flex h-8 w-full items-center justify-center rounded-[2px] font-mono text-[10px] font-medium tracking-[0.1em] text-[#8B95A5] uppercase transition-colors hover:bg-white/[0.04] hover:text-[#F1F4F8]"
               >
-                <GameController weight="fill" className="h-3.5 w-3.5" />
-                OR TEST INSTANTLY IN SIM RANGE
+                Or practice zero-gas in Sim Range →
               </button>
             </div>
           ) : (
@@ -1378,106 +1389,97 @@ export function BreachBoard({
                 breachPhase > 0 ||
                 setOperator.isPending
               }
-              className={`chamfer-cta mt-2 flex h-11 w-full items-center justify-center gap-2 font-display text-sm font-bold tracking-[0.16em] uppercase transition-[transform,background-color,box-shadow,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${
-                useShield
-                  ? "bg-[#F5B800] text-slate-950 shadow-[0_12px_32px_-8px_rgba(245,184,0,0.65)] hover:bg-[#FFC926]"
-                  : "bg-emerald-400 text-slate-950 shadow-[0_12px_32px_-8px_rgba(16,185,129,0.65)] hover:bg-emerald-300"
-              }`}
+              className="chamfer-sm mt-2 flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {breachPhase > 0 || setOperator.isPending ? (
+              {(breachPhase > 0 || setOperator.isPending) && (
                 <SpinnerGap className="h-4 w-4 animate-spin" />
-              ) : (
-                <Crosshair weight="bold" className="h-4 w-4" />
               )}
               {wrongChain
-                ? "SWITCH TO SEPOLIA"
+                ? "Switch to Sepolia"
                 : !canRaid
                   ? isAudited
-                    ? "VAULT AUDITED"
-                    : "VAULT CLOSED"
+                    ? "Vault Audited"
+                    : "Vault Closed"
                   : !pathCheck.valid
                     ? pathCheck.reason
                     : !isOperator
-                      ? "APPROVE & BREACH VAULT"
-                      : "INITIATE BREACH"}
+                      ? "Authorize & Breach"
+                      : "Initiate Breach"}
             </button>
           )}
         </div>
 
-        {/* Bottom Right Panel: Raid Combat Log OR Live Encrypted Target Telemetry (NEVER an empty gray box!) */}
-        <div className="chamfer-md flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0B0F18]/90 p-3 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset]">
-          <div className="mb-2 flex items-center justify-between border-b border-white/[0.06] pb-1.5">
-            <span className="font-display text-xs font-bold tracking-[0.14em] text-slate-200 uppercase">
+        {/* Bottom Right Panel: Combat Log OR Live Encrypted State Telemetry */}
+        <div className="chamfer-md flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0C1017]/94 p-3.5 shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]">
+          <div className="mb-2 flex items-center justify-between border-b border-white/[0.07] pb-1.5">
+            <span className="font-display text-xs font-bold tracking-[0.14em] text-[#D5DDE8] uppercase">
               {isSim
-                ? "SIM COMBAT LOG"
+                ? "Sim Raid Log"
                 : myRaids.length > 0
-                  ? "MY ENCRYPTED INTEL"
-                  : "LIVE CIPHERTEXT LOCK"}
+                  ? "My Encrypted Intel"
+                  : "Encrypted State"}
             </span>
-            <span className="font-mono text-[10px] font-bold text-slate-500 tabular-nums">
+            <span className="font-mono text-[10px] font-medium text-[#6D7788] tabular-nums">
               {isSim
-                ? `${simVault.raids.length} RAIDS`
+                ? `${simVault.raids.length} ${simVault.raids.length === 1 ? "raid" : "raids"}`
                 : myRaids.length > 0
-                  ? `${myRaids.length} RAIDS`
-                  : "FHE-256"}
+                  ? `${myRaids.length} ${myRaids.length === 1 ? "raid" : "raids"}`
+                  : "TFHE · Sepolia"}
             </span>
           </div>
 
           {isSim ? (
             simVault.raids.length === 0 ? (
-              <div className="flex flex-1 flex-col justify-between gap-2 font-mono text-[11px] text-slate-400">
+              <div className="flex flex-1 flex-col justify-between gap-2 font-mono text-[11px] text-[#8B95A5]">
                 <p className="leading-relaxed">
-                  Plot any 4-step path from the outer ring into the 2×2 center bay and hit{" "}
-                  <span className="font-bold text-emerald-300">EXECUTE SIM BREACH</span> to test
-                  mutating Deadfalls and Aegis Shield deflections live.
+                  Plot any 4-step path from the outer ring into the 2×2 center bay and run a breach
+                  to test mutating Deadfalls and Aegis deflections locally.
                 </p>
-                <div className="space-y-1.5 bg-[#06090F] p-2.5 text-[10px] shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
+                <div className="space-y-1.5 border-t border-white/[0.07] pt-2 text-[10px]">
                   <div className="flex justify-between">
-                    <span className="text-slate-500">HIDDEN TRAPS ARMED</span>
-                    <span className="font-bold text-rose-400">
-                      {maskToTiles(simVault.trapMask).length} ARMED
+                    <span className="text-[#6D7788]">Hidden traps armed</span>
+                    <span className="font-semibold text-[#E04646]">
+                      {maskToTiles(simVault.trapMask).length} armed
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">ENGINE PARITY</span>
-                    <span className="text-emerald-400">100% Deadfall.sol</span>
+                    <span className="text-[#6D7788]">Rules parity</span>
+                    <span className="text-[#D5DDE8]">Deadfall.sol</span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+              <div className="flex flex-1 flex-col divide-y divide-white/[0.06] overflow-y-auto pr-0.5">
                 {simVault.raids.map((r) => (
-                  <div
-                    key={r.raidId}
-                    className="chamfer-sm bg-[#06090F] p-2.5 shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset]"
-                  >
+                  <div key={r.raidId} className="py-2 first:pt-0.5">
                     <div className="flex items-center justify-between font-mono text-[10px]">
-                      <span className="font-bold text-slate-200">RAID #{r.raidId}</span>
+                      <span className="font-semibold text-[#D5DDE8]">Raid #{r.raidId}</span>
                       <span
-                        className={`font-bold ${
+                        className={`font-semibold ${
                           r.won
-                            ? "text-emerald-400"
+                            ? "text-[#22B573]"
                             : r.intelTraps > 0
-                              ? "text-rose-400"
-                              : "text-sky-400"
+                              ? "text-[#F27A7A]"
+                              : "text-[#B8C2D1]"
                         }`}
                       >
                         {r.won
-                          ? `BREACHED +${r.payoutDchip}`
+                          ? `Breached +${r.payoutDchip}`
                           : r.intelTraps > 0
-                            ? `DEADFALL · ${r.survivedSteps}/4`
-                            : `CLEAR · ${r.survivedSteps}/4`}
+                            ? `Deadfall · ${r.survivedSteps}/4`
+                            : `Clear · ${r.survivedSteps}/4`}
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-[10px] text-slate-500">
-                      {r.steps.map(tileCoord).join(" → ")} {r.useShield ? "· SHIELD" : ""}
+                    <div className="mt-0.5 font-mono text-[10px] text-[#6D7788]">
+                      {r.steps.map(tileCoord).join(" → ")}
+                      {r.useShield ? " · Aegis" : ""}
                     </div>
                   </div>
                 ))}
               </div>
             )
           ) : myRaids.length > 0 ? (
-            <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+            <div className="flex flex-1 flex-col divide-y divide-white/[0.06] overflow-y-auto pr-0.5">
               {myRaids.map((r) => {
                 const dec = localIntel.raids[r.raidId];
                 const isDecrypting = decryptingRaidId === r.raidId;
@@ -1485,57 +1487,54 @@ export function BreachBoard({
                 const trapTiles = dec ? maskToTiles(dec.intelTraps) : [];
 
                 return (
-                  <div
-                    key={r.raidId}
-                    className="chamfer-sm bg-[#06090F] p-2.5 shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset]"
-                  >
+                  <div key={r.raidId} className="py-2 first:pt-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-bold text-slate-200 tabular-nums">
-                        RAID #{r.raidId}
+                      <span className="font-mono text-[11px] font-semibold text-[#D5DDE8] tabular-nums">
+                        Raid #{r.raidId}
                       </span>
                       {!dec ? (
                         <button
                           type="button"
                           onClick={() => handleDecryptRaid(r)}
                           disabled={isDecrypting}
-                          className="chamfer-sm inline-flex items-center gap-1 bg-sky-400 px-2 py-0.5 font-display text-[10px] font-bold tracking-wider text-slate-950 uppercase hover:bg-sky-300 disabled:opacity-50"
+                          className="chamfer-sm inline-flex items-center gap-1 bg-[#E5A00D] px-2 py-0.5 font-display text-[10px] font-bold tracking-wider text-[#07090C] uppercase hover:bg-[#F0B429] disabled:opacity-50"
                         >
                           {isDecrypting ? (
                             <SpinnerGap className="h-3 w-3 animate-spin" />
                           ) : (
                             <LockKey weight="bold" className="h-3 w-3" />
                           )}
-                          {isDecrypting ? "DECRYPT..." : "DECRYPT INTEL"}
+                          {isDecrypting ? "Decrypting" : "Decrypt"}
                         </button>
                       ) : (
                         <span
-                          className={`font-mono text-[10px] font-bold ${
+                          className={`font-mono text-[10px] font-semibold ${
                             dec.won
-                              ? "text-emerald-400"
+                              ? "text-[#22B573]"
                               : trapTiles.length > 0
-                                ? "text-rose-400"
-                                : "text-sky-400"
+                                ? "text-[#F27A7A]"
+                                : "text-[#B8C2D1]"
                           }`}
                         >
                           {dec.won
-                            ? "CORE BREACHED"
+                            ? "Core Breached"
                             : trapTiles.length > 0
-                              ? `TRAP · ${dec.survivedSteps}/4`
-                              : `${dec.survivedSteps}/4 CLEAR`}
+                              ? `Trap · ${dec.survivedSteps}/4`
+                              : `${dec.survivedSteps}/4 Clear`}
                         </span>
                       )}
                     </div>
                     {dec ? (
-                      <div className="mt-1.5 flex flex-wrap gap-2.5 font-mono text-[10px]">
-                        <span className="text-emerald-400">
-                          SAFE: {safeTiles.map(tileCoord).join(",") || "none"}
+                      <div className="mt-1 flex flex-wrap gap-2.5 font-mono text-[10px]">
+                        <span className="text-[#22B573]">
+                          Clear: {safeTiles.map(tileCoord).join(",") || "none"}
                         </span>
-                        <span className="text-rose-400">
-                          DISARMED: {trapTiles.map(tileCoord).join(",") || "none"}
+                        <span className="text-[#E5A00D]">
+                          Disarmed: {trapTiles.map(tileCoord).join(",") || "none"}
                         </span>
                       </div>
                     ) : (
-                      <div className="mt-1 font-mono text-[10px] text-slate-500">
+                      <div className="mt-0.5 font-mono text-[10px] text-[#6D7788]">
                         ACL handle: {shortHex(r.intelTraps, 6, 4)}
                       </div>
                     )}
@@ -1544,34 +1543,32 @@ export function BreachBoard({
               })}
             </div>
           ) : (
-            /* Live Ciphertext Lock Telemetry when idle/unconnected */
+            /* Clean Hairline Ciphertext Telemetry (zero nested card-inside-card clutter) */
             <div className="flex flex-1 flex-col justify-between gap-2 font-mono text-[10px]">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between bg-[#06090F] px-2.5 py-1.5 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
-                  <span className="text-slate-500">trapMask</span>
-                  <span className="text-amber-300 tabular-nums">
+              <div className="divide-y divide-white/[0.06]">
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="text-[#6D7788]">trapMask</span>
+                  <span className="text-[#D5DDE8] tabular-nums">
                     {vaultHandles ? shortHex(vaultHandles.trapMask, 8, 6) : "0x..."}
                   </span>
                 </div>
-                <div className="flex items-center justify-between bg-[#06090F] px-2.5 py-1.5 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
-                  <span className="text-slate-500">coreMask</span>
-                  <span className="text-emerald-300 tabular-nums">
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="text-[#6D7788]">coreMask</span>
+                  <span className="text-[#D5DDE8] tabular-nums">
                     {vaultHandles ? shortHex(vaultHandles.coreMask, 8, 6) : "0x..."}
                   </span>
                 </div>
               </div>
 
-              {/* HCU Load Bar */}
-              <div className="bg-[#06090F] p-2 shadow-[0_0_0_1px_rgba(16,185,129,0.2)_inset]">
-                <div className="mb-1 flex items-center justify-between text-[9px]">
-                  <span className="inline-flex items-center gap-1 font-bold text-emerald-400">
-                    <Cpu className="h-3 w-3" />
-                    RAID HCU BUDGET
+              <div className="border-t border-white/[0.06] pt-2">
+                <div className="mb-1.5 flex items-center justify-between text-[9px]">
+                  <span className="font-semibold tracking-wider text-[#8B95A5] uppercase">
+                    Raid HCU Budget
                   </span>
-                  <span className="text-slate-300 tabular-nums">6.64M / 20M (33%)</span>
+                  <span className="text-[#D5DDE8] tabular-nums">6.64M / 20M (33%)</span>
                 </div>
-                <div className="h-1.5 w-full bg-white/[0.06]">
-                  <div className="h-full w-[33%] bg-gradient-to-r from-emerald-500 to-sky-400" />
+                <div className="h-1 w-full bg-white/[0.07]">
+                  <div className="h-full w-[33%] bg-[#E5A00D]" />
                 </div>
               </div>
 
@@ -1581,10 +1578,10 @@ export function BreachBoard({
                   sfx.click();
                   onOpenXray();
                 }}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 border border-sky-400/30 bg-sky-500/10 py-1.5 font-display text-[10px] font-bold tracking-[0.14em] text-sky-300 uppercase transition-colors hover:bg-sky-500/20"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[2px] bg-[#121721] font-mono text-[10px] font-semibold tracking-[0.12em] text-[#C4CDD8] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] transition-colors hover:bg-[#18202E] hover:text-[#F1F4F8]"
               >
-                <ShieldCheck weight="bold" className="h-3.5 w-3.5" />
-                INSPECT ALL HANDLES IN X-RAY
+                <Eye weight="regular" className="h-3.5 w-3.5 text-[#E5A00D]" />
+                Inspect Handles in X-Ray
               </button>
             </div>
           )}

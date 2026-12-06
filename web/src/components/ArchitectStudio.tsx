@@ -9,15 +9,7 @@ import {
   useEncrypt,
 } from "@zama-fhe/react-sdk";
 import { toast } from "sonner";
-import {
-  Cpu,
-  Cube,
-  Hammer,
-  LockKey,
-  Skull,
-  SpinnerGap,
-  Trophy,
-} from "@phosphor-icons/react";
+import { LockKey, SpinnerGap } from "@phosphor-icons/react";
 import {
   CHIP_ADDRESS,
   DEADFALL_ABI,
@@ -30,7 +22,7 @@ import {
 import { isInnerTile, tileCoord, tileToBit } from "@/lib/grid";
 import { sfx } from "@/lib/sfx";
 import { useRefreshDeadfall } from "@/hooks/useDeadfallData";
-import { Button } from "@/components/ui/button";
+import { DeadfallTrapIcon, VaultCoreIcon } from "@/components/BrandAssets";
 
 interface ArchitectStudioProps {
   onVaultCreated: (vaultId?: number) => void;
@@ -83,7 +75,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
     if (brush === "core") {
       if (!isInnerTile(tile)) {
         sfx.stepUndo();
-        toast.info("Core must be placed inside the 2×2 inner sector (B2, C2, B3, C3)");
+        toast.info("Place the Core inside the 2×2 center bay (B2, C2, B3, C3).");
         return;
       }
       sfx.intelSafe();
@@ -92,7 +84,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
     } else {
       if (tile === coreTile) {
         sfx.stepUndo();
-        toast.info("Cannot arm a Deadfall trap on top of the Core");
+        toast.info("Cannot place a Deadfall on the Core tile.");
         return;
       }
       setTrapTiles((prev) => {
@@ -102,7 +94,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
         }
         if (prev.length >= 5) {
           sfx.stepUndo();
-          toast.warning("Maximum 5 Deadfall traps per vault");
+          toast.warning("Maximum 5 Deadfall traps per vault.");
           return prev;
         }
         sfx.stepSelect(Math.min(prev.length, 3));
@@ -116,7 +108,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
     const entryFee = parseDchip(entryFeeStr);
     const seedPot = parseDchip(seedPotStr);
     if (entryFee <= 0n || seedPot <= 0n) {
-      toast.error("Entry fee and seed pot must be greater than 0 dCHIP");
+      toast.error("Entry fee and seed pot must be greater than 0 dCHIP.");
       return;
     }
 
@@ -124,8 +116,8 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
     setSubmitting(true);
     const toastId = toast.loading(
       mode === "genesis"
-        ? "Spawning zero-human Genesis Vault on Sepolia..."
-        : "Encrypting Core & 5 Deadfall traps in TFHE WASM...",
+        ? "Deploying on-chain Genesis RNG vault on Sepolia..."
+        : "Encrypting Core and Deadfall traps in TFHE WASM...",
     );
 
     try {
@@ -164,7 +156,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
           userAddress: address,
         });
 
-        toast.loading("Broadcasting encrypted Architect Vault to Sepolia...", { id: toastId });
+        toast.loading("Broadcasting encrypted Architect vault to Sepolia...", { id: toastId });
         hash = await writeContractAsync({
           address: DEADFALL_ADDRESS,
           abi: DEADFALL_ABI,
@@ -199,7 +191,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
       sfx.coreVictory();
       refresh();
       const createdId = total > 0n ? Number(total - 1n) : undefined;
-      toast.success(`Vault #${createdId ?? ""} deployed live on Sepolia!`, {
+      toast.success(`Vault #${createdId ?? ""} deployed on Sepolia.`, {
         id: toastId,
         action: {
           label: "Etherscan",
@@ -208,7 +200,7 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
       });
       onVaultCreated(createdId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Vault deployment failed", {
+      toast.error(err instanceof Error ? err.message.slice(0, 120) : "Vault deployment failed.", {
         id: toastId,
       });
     } finally {
@@ -218,34 +210,27 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(360px,1.15fr)_minmax(340px,0.85fr)]">
-      {/* Left: Armored Blueprint Matrix */}
-      <section className="chamfer-md bg-[#0B0F18]/92 p-5 shadow-[0_0_0_1px_rgba(255,255,255,0.09)_inset,0_28px_80px_-20px_rgba(0,0,0,0.9)]">
+      {/* Left: Blueprint Matrix */}
+      <section className="chamfer-md bg-[#0C1017]/94 p-5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset,0_28px_80px_-20px_rgba(0,0,0,0.9)]">
         <div className="flex h-full flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="chamfer-sm flex h-8 w-8 items-center justify-center bg-amber-400/18 text-amber-300 shadow-[0_0_0_1px_rgba(245,184,0,0.4)_inset]">
-                <Hammer weight="bold" className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="font-display text-lg font-bold tracking-[0.1em] text-white uppercase">
-                  ARCHITECT STUDIO
-                </h2>
-                <p className="font-mono text-[10px] text-slate-400">
-                  Craft an encrypted vault or spawn a zero-human Genesis RNG board
-                </p>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+            <div>
+              <h1 className="font-display text-lg font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
+                Architect Studio
+              </h1>
+              <p className="mt-0.5 font-mono text-[10px] text-[#7D8796]">
+                Encrypt a custom 4×4 board or deploy a blind on-chain Genesis RNG vault
+              </p>
             </div>
 
-            {/* Sliding Mode Switch */}
-            <div className="chamfer-sm flex items-center gap-1 bg-[#06090F] p-1 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset]">
+            <div className="flex items-center rounded-[2px] bg-[#07090C] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
               {(
                 [
-                  { id: "architect", label: "ARCHITECT", icon: Cube },
-                  { id: "genesis", label: "GENESIS RNG", icon: Cpu },
+                  { id: "architect", label: "Architect" },
+                  { id: "genesis", label: "Genesis RNG" },
                 ] as const
               ).map((m) => {
                 const active = mode === m.id;
-                const Icon = m.icon;
                 return (
                   <button
                     key={m.id}
@@ -254,22 +239,17 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       if (!active) sfx.click();
                       setMode(m.id);
                     }}
-                    className={`relative inline-flex h-7 items-center gap-1.5 px-2.5 font-display text-[10px] font-bold tracking-[0.12em] uppercase transition-colors duration-150 ${
-                      active ? "text-white" : "text-slate-500 hover:text-slate-300"
+                    className={`relative inline-flex h-7 items-center px-3 font-mono text-[10px] font-semibold tracking-[0.12em] uppercase transition-colors duration-150 ${
+                      active ? "text-[#F1F4F8]" : "text-[#6D7788] hover:text-[#B8C2D1]"
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="studio-mode-pill"
-                        transition={{ type: "spring", duration: 0.3, bounce: 0.14 }}
-                        className={`chamfer-sm absolute inset-0 ${
-                          m.id === "architect"
-                            ? "bg-amber-400/20 shadow-[0_0_0_1px_rgba(245,184,0,0.45)_inset]"
-                            : "bg-sky-400/20 shadow-[0_0_0_1px_rgba(56,189,248,0.45)_inset]"
-                        }`}
+                        transition={{ type: "spring", duration: 0.28, bounce: 0.1 }}
+                        className="absolute inset-0 rounded-[1px] bg-[#18202D] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
                       />
                     )}
-                    <Icon weight="bold" className="relative z-10 h-3 w-3" />
                     <span className="relative z-10">{m.label}</span>
                   </button>
                 );
@@ -287,14 +267,14 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       sfx.click();
                       setBrush("core");
                     }}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 font-mono text-[11px] font-bold transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] ${
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-[2px] px-3 font-mono text-[10px] font-semibold uppercase transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] ${
                       brush === "core"
-                        ? "bg-emerald-500/18 text-emerald-300 shadow-[0_0_0_1.5px_rgba(16,185,129,0.6)_inset]"
-                        : "bg-[#141C2B] text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] hover:text-slate-200"
+                        ? "bg-[#22B573]/16 text-[#22B573] shadow-[0_0_0_1px_rgba(34,181,115,0.55)_inset]"
+                        : "bg-[#121721] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] hover:text-[#F1F4F8]"
                     }`}
                   >
-                    <Trophy weight="fill" className="h-3.5 w-3.5" />
-                    PLACE CORE ({tileCoord(coreTile)})
+                    <VaultCoreIcon className="h-3.5 w-3.5" />
+                    Core ({tileCoord(coreTile)})
                   </button>
                   <button
                     type="button"
@@ -302,14 +282,14 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       sfx.click();
                       setBrush("trap");
                     }}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 font-mono text-[11px] font-bold transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] ${
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-[2px] px-3 font-mono text-[10px] font-semibold uppercase transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] ${
                       brush === "trap"
-                        ? "bg-rose-500/18 text-rose-300 shadow-[0_0_0_1.5px_rgba(244,63,94,0.6)_inset]"
-                        : "bg-[#141C2B] text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] hover:text-slate-200"
+                        ? "bg-[#E04646]/16 text-[#F27A7A] shadow-[0_0_0_1px_rgba(224,70,70,0.55)_inset]"
+                        : "bg-[#121721] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] hover:text-[#F1F4F8]"
                     }`}
                   >
-                    <Skull weight="fill" className="h-3.5 w-3.5" />
-                    ARM TRAPS ({trapTiles.length}/5)
+                    <DeadfallTrapIcon state="armed" className="h-3.5 w-3.5" />
+                    Traps ({trapTiles.length}/5)
                   </button>
                 </div>
                 <button
@@ -318,19 +298,20 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                     sfx.stepUndo();
                     setTrapTiles([]);
                   }}
-                  className="font-mono text-[10px] text-slate-500 underline underline-offset-2 hover:text-slate-300"
+                  className="font-mono text-[10px] text-[#6D7788] underline underline-offset-2 hover:text-[#D5DDE8]"
                 >
                   Clear Traps
                 </button>
               </div>
             ) : (
-              <div className="rounded-xl bg-sky-500/10 px-3.5 py-2.5 font-mono text-[11px] text-sky-300 shadow-[0_0_0_1px_rgba(56,189,248,0.28)_inset]">
-                ON-CHAIN FHE RNG: <code className="text-sky-200">FHE.randEuint8()</code> places 1 inner Core & up to 5 traps blindly. Not even you know the layout until cracked or expired.
+              <div className="rounded-[2px] bg-[#121721] px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
+                <code className="text-[#E5A00D]">FHE.randEuint8()</code> places 1 inner Core and up
+                to 5 traps blindly on-chain. No human knows the layout until cracked or expired.
               </div>
             )}
 
-            <div className="chamfer-md relative aspect-square w-full bg-[#080C14] p-2.5 shadow-[0_0_0_1px_rgba(255,255,255,0.1)_inset,0_24px_60px_-14px_rgba(0,0,0,0.95)]">
-              <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-emerald-400/40" />
+            <div className="chamfer-md relative aspect-square w-full bg-[#080B10] p-2.5 shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset]">
+              <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-[#22B573]/38" />
               <div className="grid h-full w-full grid-cols-4 grid-rows-4 gap-2">
                 {Array.from({ length: 16 }, (_, tile) => {
                   const inner = isInnerTile(tile);
@@ -338,20 +319,20 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                   const isTrap = mode === "architect" && trapTiles.includes(tile);
 
                   let cls =
-                    "bg-gradient-to-b from-[#151C2B] to-[#0D121D] shadow-[0_1px_0_0_rgba(255,255,255,0.06)_inset,0_0_0_1px_rgba(255,255,255,0.07)_inset] hover:from-[#1B2438]";
+                    "bg-gradient-to-b from-[#141923] to-[#0D1119] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset] hover:from-[#1A212E]";
                   if (mode === "genesis") {
                     cls = inner
-                      ? "bg-sky-500/10 shadow-[0_0_0_1px_rgba(56,189,248,0.28)_inset] armor-hatch"
-                      : "bg-[#111724] shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset] armor-hatch";
+                      ? "bg-[#121922] shadow-[0_0_0_1px_rgba(34,181,115,0.28)_inset] armor-hatch"
+                      : "bg-[#0F131B] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset] armor-hatch";
                   } else if (isCore) {
                     cls =
-                      "bg-gradient-to-b from-emerald-500/28 to-emerald-950/60 shadow-[0_0_0_1.5px_rgba(16,185,129,0.85)_inset,0_0_24px_-6px_rgba(16,185,129,0.5)]";
+                      "bg-gradient-to-b from-[#22B573]/24 to-[#0B1F17] shadow-[0_0_0_1.5px_rgba(34,181,115,0.85)_inset]";
                   } else if (isTrap) {
                     cls =
-                      "bg-gradient-to-b from-rose-500/24 to-rose-950/55 shadow-[0_0_0_1.5px_rgba(244,63,94,0.85)_inset,0_0_20px_-6px_rgba(244,63,94,0.45)]";
+                      "bg-gradient-to-b from-[#E04646]/22 to-[#210D10] shadow-[0_0_0_1.5px_rgba(224,70,70,0.8)_inset]";
                   } else if (brush === "core" && inner) {
                     cls =
-                      "bg-emerald-500/8 shadow-[0_0_0_1px_rgba(16,185,129,0.4)_inset] hover:bg-emerald-500/18";
+                      "bg-[#22B573]/8 shadow-[0_0_0_1px_rgba(34,181,115,0.35)_inset] hover:bg-[#22B573]/16";
                   }
 
                   return (
@@ -360,31 +341,38 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       type="button"
                       disabled={mode === "genesis"}
                       onClick={() => handleTileClick(tile)}
-                      className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 focus:outline-none ${cls} ${
+                      className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] ${cls} ${
                         mode === "architect" ? "cursor-pointer active:scale-[0.95]" : "cursor-default"
                       }`}
                     >
-                      <span className="absolute top-1.5 left-2 font-mono text-[10px] text-slate-500">
+                      <span className="absolute top-1.5 left-2 font-mono text-[10px] text-[#5A6577]">
                         {tileCoord(tile)}
                       </span>
-                      {inner && (
-                        <span className="absolute top-1.5 right-1.5 font-mono text-[8px] font-bold text-emerald-400/65">
-                          INNER
-                        </span>
-                      )}
                       {mode === "genesis" ? (
-                        <span className="font-mono text-xs text-sky-400/55">RNG</span>
+                        <span className="font-mono text-[10px] tracking-wider text-[#6D7788]">
+                          RNG
+                        </span>
                       ) : isCore ? (
-                        <div className="flex flex-col items-center text-emerald-300">
-                          <Trophy weight="fill" className="h-6 w-6" />
-                          <span className="mt-0.5 font-mono text-[9px] font-bold">CORE</span>
+                        <div className="flex flex-col items-center text-[#22B573]">
+                          <VaultCoreIcon className="h-6 w-6" />
+                          <span className="mt-1 font-display text-[9px] font-bold tracking-[0.14em]">
+                            CORE
+                          </span>
                         </div>
                       ) : isTrap ? (
-                        <div className="flex flex-col items-center text-rose-400">
-                          <Skull weight="fill" className="h-5 w-5" />
-                          <span className="mt-0.5 font-mono text-[9px] font-bold">TRAP</span>
+                        <div className="flex flex-col items-center text-[#E04646]">
+                          <DeadfallTrapIcon state="armed" className="h-5 w-5" />
+                          <span className="mt-1 font-display text-[9px] font-bold tracking-[0.12em]">
+                            TRAP
+                          </span>
                         </div>
-                      ) : null}
+                      ) : (
+                        <span
+                          className={`h-1.5 w-1.5 rotate-45 ${
+                            inner ? "bg-[#22B573]/30" : "bg-[#F1F4F8]/10"
+                          }`}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -394,49 +382,49 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
         </div>
       </section>
 
-      {/* Right: Stakes & Deployment Deck */}
-      <section className="chamfer-md bg-[#0B0F18]/92 p-5 shadow-[0_0_0_1px_rgba(255,255,255,0.09)_inset,0_20px_60px_-20px_rgba(0,0,0,0.9)]">
+      {/* Right: Stakes & Encryption Spec */}
+      <section className="chamfer-md bg-[#0C1017]/94 p-5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset,0_20px_60px_-20px_rgba(0,0,0,0.9)]">
         <div className="flex h-full flex-col justify-between gap-5">
           <div className="flex flex-col gap-4">
-            <h3 className="font-display text-sm font-bold tracking-[0.14em] text-slate-100 uppercase">
-              Vault Economics & Encryption
-            </h3>
+            <h2 className="border-b border-white/[0.08] pb-3.5 font-display text-sm font-bold tracking-[0.14em] text-[#F1F4F8] uppercase">
+              Vault Economics &amp; Rules
+            </h2>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1.5">
-                <span className="font-mono text-[11px] text-slate-400">Entry Fee (dCHIP)</span>
+                <span className="font-mono text-[11px] text-[#8B95A5]">Entry Fee (dCHIP)</span>
                 <input
                   type="number"
                   min="1"
                   step="1"
                   value={entryFeeStr}
                   onChange={(e) => setEntryFeeStr(e.target.value)}
-                  className="h-10 rounded-xl bg-[#0A0E16] px-3 font-mono text-sm font-bold text-white shadow-[0_0_0_1px_rgba(255,255,255,0.1)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(245,158,11,0.65)_inset] tabular-nums"
+                  className="h-10 rounded-[2px] bg-[#080B10] px-3 font-mono text-sm font-bold text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset] tabular-nums"
                 />
-                <span className="font-mono text-[10px] text-slate-500">
+                <span className="font-mono text-[10px] text-[#6D7788]">
                   Aegis Shield auto-set to +{Number(entryFeeStr || 0) / 2} dCHIP
                 </span>
               </label>
 
               <label className="flex flex-col gap-1.5">
-                <span className="font-mono text-[11px] text-slate-400">Initial Seed Pot (dCHIP)</span>
+                <span className="font-mono text-[11px] text-[#8B95A5]">Seed Pot (dCHIP)</span>
                 <input
                   type="number"
                   min="1"
                   step="10"
                   value={seedPotStr}
                   onChange={(e) => setSeedPotStr(e.target.value)}
-                  className="h-10 rounded-xl bg-[#0A0E16] px-3 font-mono text-sm font-bold text-amber-300 shadow-[0_0_0_1px_rgba(255,255,255,0.1)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(245,158,11,0.65)_inset] tabular-nums"
+                  className="h-10 rounded-[2px] bg-[#080B10] px-3 font-mono text-sm font-bold text-[#E5A00D] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset] tabular-nums"
                 />
-                <span className="font-mono text-[10px] text-slate-500">
-                  Defend until expiry to reclaim pot + all raid fees
+                <span className="font-mono text-[10px] text-[#6D7788]">
+                  Defend until expiry to reclaim pot and raid fees
                 </span>
               </label>
             </div>
 
             <div>
-              <span className="mb-2 block font-mono text-[11px] text-slate-400">
-                Vault Heist Window
+              <span className="mb-2 block font-mono text-[11px] text-[#8B95A5]">
+                Heist Window
               </span>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {DURATION_PRESETS.map((preset) => (
@@ -447,10 +435,10 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
                       sfx.click();
                       setDurationSec(preset.seconds);
                     }}
-                    className={`h-9 rounded-lg font-mono text-xs font-semibold transition-[background-color,box-shadow,color,transform] duration-150 active:scale-[0.97] ${
+                    className={`h-9 rounded-[2px] font-mono text-xs font-semibold transition-[background-color,box-shadow,color,transform] duration-150 active:scale-[0.97] ${
                       durationSec === preset.seconds
-                        ? "bg-amber-400/16 text-amber-200 shadow-[0_0_0_1.5px_rgba(245,158,11,0.55)_inset]"
-                        : "bg-[#0A0E16] text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset] hover:text-slate-200"
+                        ? "bg-[#E5A00D]/16 text-[#E5A00D] shadow-[0_0_0_1px_rgba(229,160,13,0.55)_inset]"
+                        : "bg-[#080B10] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] hover:text-[#F1F4F8]"
                     }`}
                   >
                     {preset.label}
@@ -459,14 +447,14 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
               </div>
             </div>
 
-            <div className="space-y-1.5 rounded-xl bg-[#0A0E16] p-3.5 font-mono text-[11px] text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
-              <div className="flex items-center gap-1.5 font-bold text-slate-200">
-                <LockKey weight="fill" className="h-3.5 w-3.5 text-emerald-400" />
-                Zero-Cheat On-Chain Enforcements
+            <div className="space-y-1.5 border-t border-white/[0.08] pt-3.5 font-mono text-[11px] text-[#8B95A5]">
+              <div className="flex items-center gap-1.5 font-semibold text-[#D5DDE8]">
+                <LockKey weight="fill" className="h-3.5 w-3.5 text-[#E5A00D]" />
+                On-Chain Protocol Invariants
               </div>
-              <p>• Core is validated inside 0x0660; invalid cores fall back to FHE RNG.</p>
-              <p>• Non-1-hot trap inputs are branchlessly zeroed; core overlap is stripped.</p>
-              <p>• Board handles remain strictly allowThis until cracked or expired.</p>
+              <p>· Core is validated inside 0x0660; invalid cores fall back to FHE RNG.</p>
+              <p>· Non-1-hot trap inputs are branchlessly zeroed; core overlap is stripped.</p>
+              <p>· Board handles remain strictly allowThis until cracked or expired.</p>
             </div>
           </div>
 
@@ -474,26 +462,16 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
             type="button"
             onClick={handleDeployVault}
             disabled={!isConnected || wrongChain || !contractsReady || submitting}
-            className={`chamfer-cta flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold tracking-[0.14em] uppercase transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] disabled:opacity-45 ${
-              mode === "genesis"
-                ? "bg-sky-400 text-slate-950 hover:bg-sky-300"
-                : "bg-[#F5B800] text-slate-950 hover:bg-[#FFC926]"
-            }`}
+            className="chamfer-sm flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:opacity-40"
           >
-            {submitting ? (
-              <SpinnerGap className="h-4 w-4 animate-spin" />
-            ) : mode === "genesis" ? (
-              <Cpu weight="bold" className="h-4 w-4" />
-            ) : (
-              <LockKey weight="bold" className="h-4 w-4" />
-            )}
+            {submitting && <SpinnerGap className="h-4 w-4 animate-spin" />}
             {!isConnected
-              ? "CONNECT WALLET TO DEPLOY"
+              ? "Connect Wallet to Deploy"
               : wrongChain
-                ? "SWITCH TO SEPOLIA"
+                ? "Switch to Sepolia"
                 : mode === "genesis"
-                  ? "SPAWN GENESIS VAULT (RNG)"
-                  : "ENCRYPT & DEPLOY VAULT"}
+                  ? "Deploy Genesis Vault"
+                  : "Encrypt & Deploy Vault"}
           </button>
         </div>
       </section>

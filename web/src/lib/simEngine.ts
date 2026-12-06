@@ -54,7 +54,7 @@ export function createInitialSimVaults(): SimVault[] {
   return [
     {
       id: 0,
-      codename: "CITADEL ENTRY",
+      codename: "CITADEL",
       threatLevel: 1,
       entryFee: 10,
       shieldFee: 5,
@@ -69,7 +69,7 @@ export function createInitialSimVaults(): SimVault[] {
     },
     {
       id: 1,
-      codename: "SHADOW BANK",
+      codename: "MERIDIAN",
       threatLevel: 2,
       entryFee: 25,
       shieldFee: 12,
@@ -84,7 +84,7 @@ export function createInitialSimVaults(): SimVault[] {
     },
     {
       id: 2,
-      codename: "BLACK-SITE ZERO",
+      codename: "BLACKBOX",
       threatLevel: 3,
       entryFee: 50,
       shieldFee: 25,

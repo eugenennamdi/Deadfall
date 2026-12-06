@@ -77,12 +77,13 @@ export function Providers({ children }: { children: ReactNode }) {
                 theme="dark"
                 toastOptions={{
                   style: {
-                    background: "#101622",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    color: "#f1f5f9",
+                    background: "#0C1017",
+                    border: "1px solid rgba(241,244,248,0.12)",
+                    borderRadius: "2px",
+                    color: "#F1F4F8",
                     fontFamily: "var(--font-mono)",
                     fontSize: "12px",
-                    boxShadow: "0 20px 50px -12px rgba(0,0,0,0.85)",
+                    boxShadow: "0 20px 50px -12px rgba(0,0,0,0.92)",
                   },
                 }}
               />

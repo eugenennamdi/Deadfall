@@ -3,16 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import {
-  ArrowSquareOut,
-  Check,
-  Copy,
-  Cpu,
-  Eye,
-  LockSimple,
-  ShieldCheck,
-  X,
-} from "@phosphor-icons/react";
+import { ArrowSquareOut, Check, Copy, Eye, X } from "@phosphor-icons/react";
 import {
   CHIP_ADDRESS,
   DEADFALL_ADDRESS,
@@ -48,26 +39,26 @@ type AclBadgeKind = "locked" | "wallet" | "public" | "verified";
 function AclBadge({ kind }: { kind: AclBadgeKind }) {
   const styles: Record<AclBadgeKind, { cls: string; label: string }> = {
     locked: {
-      cls: "bg-amber-500/12 text-amber-300 shadow-[0_0_0_1px_rgba(245,158,11,0.32)_inset]",
-      label: "LOCKED · ZERO HUMANS",
+      cls: "bg-[#E5A00D]/12 text-[#E5A00D] shadow-[0_0_0_1px_rgba(229,160,13,0.34)_inset]",
+      label: "Locked · Contract Only",
     },
     wallet: {
-      cls: "bg-sky-500/12 text-sky-300 shadow-[0_0_0_1px_rgba(56,189,248,0.35)_inset]",
-      label: "ALLOWED · YOUR WALLET",
+      cls: "bg-white/[0.06] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.18)_inset]",
+      label: "Allowed · Your Wallet",
     },
     public: {
-      cls: "bg-amber-400/15 text-amber-200 shadow-[0_0_0_1px_rgba(251,191,36,0.4)_inset]",
-      label: "PUBLICLY DECRYPTABLE",
+      cls: "bg-[#E5A00D]/16 text-[#F5CA5C] shadow-[0_0_0_1px_rgba(229,160,13,0.42)_inset]",
+      label: "Publicly Decryptable",
     },
     verified: {
-      cls: "bg-emerald-500/15 text-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.45)_inset]",
-      label: "KMS VERIFIED",
+      cls: "bg-[#22B573]/14 text-[#22B573] shadow-[0_0_0_1px_rgba(34,181,115,0.4)_inset]",
+      label: "KMS Verified",
     },
   };
   const cfg = styles[kind];
   return (
     <span
-      className={`inline-block rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider ${cfg.cls}`}
+      className={`inline-block rounded-[2px] px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider uppercase ${cfg.cls}`}
     >
       {cfg.label}
     </span>
@@ -92,28 +83,28 @@ function HandleRow({
       sfx.click();
       void navigator.clipboard.writeText(handle);
       setCopied(true);
-      toast.success(`Copied ${label} bytes32 handle`);
+      toast.success(`Copied ${label} bytes32 handle.`);
       setTimeout(() => setCopied(false), 1500);
     }
   }
 
   return (
-    <div className="rounded-xl bg-[#090D16] p-2.5 shadow-[0_0_0_1px_rgba(255,255,255,0.07)_inset]">
+    <div className="rounded-[2px] bg-[#080B10] p-2.5 shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset]">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-mono text-[11px]">
-          <span className="font-semibold text-slate-200">{label}</span>
-          <span className="text-[10px] text-slate-500">{solidityType}</span>
+          <span className="font-semibold text-[#F1F4F8]">{label}</span>
+          <span className="text-[10px] text-[#6D7788]">{solidityType}</span>
         </div>
         <AclBadge kind={acl} />
       </div>
-      <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
+      <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-[#8B95A5]">
         <span className="truncate tabular-nums" title={handle}>
           {shortHex(handle, 12, 8)}
         </span>
         <button
           type="button"
           onClick={copyHandle}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] transition-[transform,background-color,color] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94]"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] bg-[#141A24] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#1C2432] hover:text-[#F1F4F8] active:scale-[0.94]"
           title="Copy full bytes32 handle"
         >
           <AnimatePresence mode="wait" initial={false}>
@@ -125,7 +116,7 @@ function HandleRow({
                 exit={{ opacity: 0, scale: 0.25, filter: "blur(3px)" }}
                 transition={{ duration: 0.14 }}
               >
-                <Check weight="bold" className="h-3 w-3 text-emerald-400" />
+                <Check weight="bold" className="h-3 w-3 text-[#22B573]" />
               </motion.span>
             ) : (
               <motion.span
@@ -165,15 +156,15 @@ export function CiphertextXRayDrawer({
       <SheetContent>
         <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.35)_inset]">
-              <Eye weight="fill" className="h-4 w-4" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-[2px] bg-[#141A24] text-[#E5A00D] shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset]">
+              <Eye weight="bold" className="h-4 w-4" />
             </div>
             <div>
-              <SheetTitle className="font-mono text-xs font-bold tracking-[0.14em] text-white uppercase">
+              <SheetTitle className="font-display text-xs font-bold tracking-[0.14em] text-[#F1F4F8] uppercase">
                 Ciphertext X-Ray
               </SheetTitle>
-              <SheetDescription className="font-mono text-[10px] text-slate-500">
-                Live Sepolia FHEVM bytes32 handles & ACL state
+              <SheetDescription className="font-mono text-[10px] text-[#6D7788]">
+                Live Sepolia FHEVM bytes32 handles and ACL state
               </SheetDescription>
             </div>
           </div>
@@ -181,7 +172,7 @@ export function CiphertextXRayDrawer({
             <button
               type="button"
               onClick={() => sfx.click()}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.04] text-slate-400 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] transition-[transform,background-color,color] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.95]"
+              className="flex h-7 w-7 items-center justify-center rounded-[2px] bg-[#141A24] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#1C2432] hover:text-[#F1F4F8] active:scale-[0.95]"
             >
               <X weight="bold" className="h-3.5 w-3.5" />
             </button>
@@ -191,12 +182,11 @@ export function CiphertextXRayDrawer({
         <div className="flex-1 space-y-5 overflow-y-auto p-4">
           {/* Vault Encrypted State */}
           <div>
-            <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-              <LockSimple weight="bold" className="h-3 w-3 text-amber-400" />
-              Vault #{vault ? String(vault.id).padStart(2, "0") : "--"} Ciphertext Handles
+            <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
+              Vault #{vault ? String(vault.id + 1).padStart(2, "0") : "--"} Handles
             </div>
             {handles ? (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <HandleRow
                   label="initialTrapMask"
                   solidityType="euint16"
@@ -204,7 +194,7 @@ export function CiphertextXRayDrawer({
                   acl={boardAcl}
                 />
                 <HandleRow
-                  label="trapMask (mutating)"
+                  label="trapMask"
                   solidityType="euint16"
                   handle={handles.trapMask}
                   acl={boardAcl}
@@ -229,7 +219,7 @@ export function CiphertextXRayDrawer({
                 />
               </div>
             ) : (
-              <div className="rounded-xl bg-[#090D16] p-4 font-mono text-[11px] text-slate-500 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
+              <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
                 Select a vault to inspect its live FHE handles.
               </div>
             )}
@@ -237,12 +227,11 @@ export function CiphertextXRayDrawer({
 
           {/* User Raid Intel Handles */}
           <div>
-            <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-              <ShieldCheck weight="bold" className="h-3 w-3 text-sky-400" />
-              Your Latest Raid Intel Handles
+            <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
+              Latest Raid Intel Handles
             </div>
             {latestRaid ? (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <HandleRow
                   label={`raid[${latestRaid.raidId}].won`}
                   solidityType="ebool"
@@ -269,16 +258,16 @@ export function CiphertextXRayDrawer({
                 />
               </div>
             ) : (
-              <div className="rounded-xl bg-[#090D16] p-4 font-mono text-[11px] text-slate-500 shadow-[0_0_0_1px_rgba(255,255,255,0.06)_inset]">
-                Execute a raid on this vault to see your selective{" "}
-                <code className="text-sky-300">FHE.allow</code> handles live.
+              <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
+                Execute a raid on this vault to inspect your selective{" "}
+                <code className="text-[#E5A00D]">FHE.allow</code> handles live.
               </div>
             )}
           </div>
 
           {balanceHandle && (
             <div>
-              <div className="mb-2 font-mono text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
                 ERC-7984 dCHIP Balance Handle
               </div>
               <HandleRow
@@ -291,30 +280,29 @@ export function CiphertextXRayDrawer({
           )}
 
           {/* Measured HCU Budget */}
-          <div className="rounded-xl bg-emerald-500/[0.07] p-3.5 shadow-[0_0_0_1px_rgba(16,185,129,0.28)_inset]">
-            <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider text-emerald-300 uppercase">
-              <Cpu weight="bold" className="h-3.5 w-3.5" />
+          <div className="border-t border-white/[0.08] pt-3.5">
+            <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
               Measured FHEVM HCU Budget
             </div>
-            <div className="space-y-1.5 font-mono text-[10px] text-slate-300 tabular-nums">
+            <div className="space-y-1.5 font-mono text-[10px] text-[#B8C2D1] tabular-nums">
               <div className="flex justify-between">
-                <span className="text-slate-400">createGenesisVault</span>
+                <span className="text-[#6D7788]">createGenesisVault</span>
                 <span>2.18M global · 0.37M depth</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">createArchitectVault</span>
+                <span className="text-[#6D7788]">createArchitectVault</span>
                 <span>3.13M global · 0.38M depth</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">raidVault (4-step)</span>
-                <span className="font-bold text-emerald-300">6.64M / 20M · 1.57M / 5M</span>
+                <span className="text-[#6D7788]">raidVault (4-step)</span>
+                <span className="font-semibold text-[#F1F4F8]">6.64M / 20M · 1.57M / 5M</span>
               </div>
             </div>
           </div>
 
           {/* Verified Sepolia Etherscan Links */}
-          <div className="space-y-2 border-t border-white/[0.08] pt-3">
-            <div className="font-mono text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+          <div className="space-y-2 border-t border-white/[0.08] pt-3.5">
+            <div className="font-mono text-[10px] font-semibold tracking-wider text-[#6D7788] uppercase">
               Verified Sepolia Contracts
             </div>
             {isConfiguredAddress(DEADFALL_ADDRESS) && (
@@ -323,7 +311,7 @@ export function CiphertextXRayDrawer({
                   href={`${etherscanAddressUrl(DEADFALL_ADDRESS)}#code`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between rounded-xl bg-[#111725] px-3 py-2.5 font-mono text-[11px] text-slate-300 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#172034] hover:text-sky-300"
+                  className="flex items-center justify-between rounded-[2px] bg-[#121721] px-3 py-2 font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#171F2E] hover:text-[#E5A00D]"
                 >
                   <span>Deadfall.sol ({shortHex(DEADFALL_ADDRESS, 6, 4)})</span>
                   <ArrowSquareOut className="h-3.5 w-3.5" />
@@ -332,7 +320,7 @@ export function CiphertextXRayDrawer({
                   href={`${etherscanAddressUrl(CHIP_ADDRESS)}#code`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between rounded-xl bg-[#111725] px-3 py-2.5 font-mono text-[11px] text-slate-300 shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#172034] hover:text-sky-300"
+                  className="flex items-center justify-between rounded-[2px] bg-[#121721] px-3 py-2 font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#171F2E] hover:text-[#E5A00D]"
                 >
                   <span>DeadfallChip.sol ({shortHex(CHIP_ADDRESS, 6, 4)})</span>
                   <ArrowSquareOut className="h-3.5 w-3.5" />
