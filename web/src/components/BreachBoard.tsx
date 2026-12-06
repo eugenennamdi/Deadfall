@@ -455,10 +455,9 @@ export function BreachBoard({
       : simVault.sonarMap
     : localIntel.sonarMap;
 
-  const remainingCoreTiles = useMemo(
-    () => (isAudited ? [] : getRemainingCoreCandidates(activeSafeIntel, activeTrapIntel)),
-    [isAudited, activeSafeIntel, activeTrapIntel],
-  );
+  const remainingCoreTiles = isAudited
+    ? []
+    : getRemainingCoreCandidates(activeSafeIntel, activeTrapIntel);
   const coreOddsPct =
     remainingCoreTiles.length > 0 ? Math.round(100 / remainingCoreTiles.length) : 0;
 
