@@ -941,4 +941,201 @@ describe("DEADFALL — Confidential 4x4 Heist Protocol", function () {
     expect(Number(v1Summary.revealedCore) & INNER_MASK).to.equal(Number(v1Summary.revealedCore));
     expect(Number(v1Summary.revealedInitialTraps) & Number(v1Summary.revealedCore)).to.equal(0);
   });
+
+  // ---------------------------------------------------------------------------
+  // 9. Encrypted Proximity Sonar (Edge Non-Wrap, Post-Mutation Drop, ACL, Zero-Leak)
+  // ---------------------------------------------------------------------------
+  it("9. Encrypted Proximity Sonar: exact orthogonal trap counts, no row-wrap, live post-disarm drop, ACL & unpaid guard", async function () {
+    const { chip, deadfall, deadfallAddress, architect, raiderA, raiderB, brokeRaider, farFuture } =
+      await deployFixture();
+
+    await fundAndApprove(chip, deadfallAddress, architect, farFuture);
+    await fundAndApprove(chip, deadfallAddress, raiderA, farFuture);
+    await fundAndApprove(chip, deadfallAddress, raiderB, farFuture);
+    await (await chip.connect(brokeRaider).setOperator(deadfallAddress, farFuture)).wait();
+
+    // Core at tile 10 (C3); Traps at [1, 4, 6, 9, 13] -> tile 5 (B2) starts surrounded by 4 traps!
+    const board = await encryptArchitectBoard(deadfallAddress, architect.address, bit(10), [
+      bit(1),
+      bit(4),
+      bit(6),
+      bit(9),
+      bit(13),
+    ]);
+    await (
+      await deadfall
+        .connect(architect)
+        .createArchitectVault(
+          board.encCore,
+          board.encTraps,
+          board.inputProof,
+          ENTRY_FEE,
+          SEED_POT,
+          DURATION,
+        )
+    ).wait();
+
+    // A) Edge non-wrap test: Raider A ends on tile 3 (D1). Trap at tile 4 (A2) must NOT wrap as neighbor!
+    const wrapRaid = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(15), bit(11), bit(7), bit(3)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(0, wrapRaid.encSteps, wrapRaid.encUseShield, wrapRaid.inputProof)
+    ).wait();
+
+    const wrapRec = await deadfall.getRaidRecord(0, 0);
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: wrapRec.sonarTile as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(bit(3));
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: wrapRec.sonarTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(0n);
+
+    // B) Shielded breach disarms traps 1 (B1) and 6 (C2), leaving {4, 9, 13} armed.
+    const disarmRaid = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(0), bit(1), bit(5), bit(6)],
+      true,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(0, disarmRaid.encSteps, disarmRaid.encUseShield, disarmRaid.inputProof)
+    ).wait();
+
+    const disarmRec = await deadfall.getRaidRecord(0, 1);
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: disarmRec.sonarTile as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(bit(6));
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: disarmRec.sonarTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(0n);
+
+    // C) Raider B probes ending on tile 5 (B2): 2 remaining neighbor traps {4, 9}
+    const probe1 = await encryptRaidInput(
+      deadfallAddress,
+      raiderB.address,
+      [bit(3), bit(2), bit(1), bit(5)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(raiderB)
+        .raidVault(0, probe1.encSteps, probe1.encUseShield, probe1.inputProof)
+    ).wait();
+
+    const probe1Rec = await deadfall.getRaidRecord(0, 2);
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: probe1Rec.sonarTile as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderB.address,
+      }),
+    ).to.equal(bit(5));
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: probe1Rec.sonarTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderB.address,
+      }),
+    ).to.equal(2n);
+
+    // ACL isolation: Raider A cannot decrypt Raider B's sonarTile or sonarTraps
+    let aclBlocked = false;
+    try {
+      await fhevm.helpers.decryptUint8({
+        euint8: probe1Rec.sonarTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      });
+    } catch {
+      aclBlocked = true;
+    }
+    expect(aclBlocked).to.equal(true);
+
+    // D) Raider A silently disarms tile 4 (A2); Raider B repeats probe -> sonar drops from 2 to 1!
+    const disarm4 = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(0), bit(4), bit(5), bit(6)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(0, disarm4.encSteps, disarm4.encUseShield, disarm4.inputProof)
+    ).wait();
+
+    const probe2 = await encryptRaidInput(
+      deadfallAddress,
+      raiderB.address,
+      [bit(3), bit(2), bit(1), bit(5)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(raiderB)
+        .raidVault(0, probe2.encSteps, probe2.encUseShield, probe2.inputProof)
+    ).wait();
+
+    const probe2Rec = await deadfall.getRaidRecord(0, 4);
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: probe2Rec.sonarTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderB.address,
+      }),
+    ).to.equal(1n);
+
+    // E) Unpaid raider gets 0 sonarTile and 0 sonarTraps (zero leakage)
+    const unpaid = await encryptRaidInput(
+      deadfallAddress,
+      brokeRaider.address,
+      [bit(3), bit(2), bit(1), bit(5)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(brokeRaider)
+        .raidVault(0, unpaid.encSteps, unpaid.encUseShield, unpaid.inputProof)
+    ).wait();
+
+    const unpaidRec = await deadfall.getRaidRecord(0, 5);
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: unpaidRec.sonarTile as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: brokeRaider.address,
+      }),
+    ).to.equal(0n);
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: unpaidRec.sonarTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: brokeRaider.address,
+      }),
+    ).to.equal(0n);
+  });
 });

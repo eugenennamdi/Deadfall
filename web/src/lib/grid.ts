@@ -86,3 +86,21 @@ export function getValidNextTiles(steps: number[]): Set<number> {
   }
   return next;
 }
+
+/** Exact JS twin of GridMath.countAdjacentBits: counts set bits in `mask` orthogonally adjacent to `tile` (0..4). */
+export function countAdjacentBits(tile: number, mask: number): number {
+  const r = tileRow(tile);
+  const c = tileCol(tile);
+  let count = 0;
+  if (c < 3 && (mask & (1 << (tile + 1))) !== 0) count++;
+  if (c > 0 && (mask & (1 << (tile - 1))) !== 0) count++;
+  if (r < 3 && (mask & (1 << (tile + 4))) !== 0) count++;
+  if (r > 0 && (mask & (1 << (tile - 4))) !== 0) count++;
+  return count;
+}
+
+/** Returns remaining unsearched inner Core Zone tiles (subset of {5, 6, 9, 10}) for live crack probability deduction. */
+export function getRemainingCoreCandidates(safeMask: number, trapMask: number): number[] {
+  const searched = safeMask | trapMask;
+  return INNER_TILES.filter((t) => (searched & (1 << t)) === 0);
+}

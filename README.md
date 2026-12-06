@@ -7,9 +7,9 @@
 **Submission for Zama Developer Program Mainnet Season 5: Confidential Gaming**
 
 **Live App (Ethereum Sepolia):** https://playdeadfall.vercel.app  
-**Verified Contracts:** [`DeadfallChip` ↗](https://sepolia.etherscan.io/address/0xa16852426A742bAD68d22e30f3DC3Fe9Bd1ac11D#code) · [`Deadfall` ↗](https://sepolia.etherscan.io/address/0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749#code)
+**Verified Contracts:** [`DeadfallChip` ↗](https://sepolia.etherscan.io/address/0xa16852426A742bAD68d22e30f3DC3Fe9Bd1ac11D#code) · [`Deadfall` ↗](https://sepolia.etherscan.io/address/0x267D9380f6b6c811A59c886C392aF77fD4a6EA3a#code)
 
-> **Nobody knows the board. Raid paths stay encrypted. Triggered traps disarm silently inside encrypted state. Dying decrypts only the tiles you stepped on—exclusively to your wallet.**
+> **Nobody knows the board. Raid paths stay encrypted. Triggered traps disarm silently inside encrypted state. Every raid returns private homomorphic Proximity Sonar (`0–4` nearby armed traps) and reveals only the tiles you stepped on—exclusively to your wallet.**
 
 DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Ethereum Sepolia** with **Zama FHEVM** (`@fhevm/solidity@0.13.4`), **OpenZeppelin Confidential Contracts** (`ERC7984`), and **Zama SDK v3** (`@zama-fhe/sdk@3.9.2` + `@zama-fhe/react-sdk@3.9.2`).
 
@@ -25,8 +25,8 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Et
 5. **Execute & Decrypt Personal Intel:** Click **Authorize & Breach** → confirm tx → click **Decrypt Intel** directly above the board to grant an explicit EIP-712 permit and reveal *only* the tiles you reached.
 6. **Verify Cryptographic Fairness:** Select **`04 · ARCHIVE`** (a pre-cracked & audited Sepolia vault) and click **KMS Proof** to inspect the on-chain `FHE.checkSignatures` proof showing `A1` disarmed during Raid #0 and the hidden Core proven at `C3`.
 
-### Option B — Zero-Gas Sim Range
-Click **Sim Range** in the top bar to play unlimited local rounds with bit-for-bit `Deadfall.sol` parity (mutating traps, Aegis Shield deflections, selective reveals, and post-crack truth maps) before connecting a wallet.
+### Option B — Zero-Gas Sim Range (+ Asynchronous Rival Simulator)
+Click **Sim Range** in the top bar to play unlimited local rounds with bit-for-bit `Deadfall.sol` parity—complete with **Proximity Sonar**, **Core Zone probability lock** (`25% → 50% → 100%`), step-by-step playback, and a **Rival Raid** simulator that lets you experience asynchronous encrypted trap mutations and ciphertext handle rotation solo in 10 seconds.
 
 ---
 
@@ -87,6 +87,7 @@ Click **Sim Range** in the top bar to play unlimited local rounds with bit-for-b
 | `raid.steps[0..3]` | `externalEuint16[4]` | Yes | Never stored; evaluated ephemerally | Never revealed |
 | `raid.useShield` | `externalEbool` | Yes | Never stored; fee computed via `FHE.select` | Never revealed |
 | `raid.intelTraps` / `intelSafe` | `euint16` | Yes | **Raider wallet ONLY** (`FHE.allow`) | Remains private to raider |
+| `raid.sonarTile` / `sonarTraps` | `euint16` / `euint8` | Yes | **Raider wallet ONLY** (`FHE.allow`) | Homomorphic `0–4` neighbor trap count at final tile |
 | `raid.survivedSteps` / `pathValid` | `euint8` / `ebool` | Yes | **Raider wallet ONLY** (`FHE.allow`) | Remains private to raider |
 | `raid.won` | `ebool` | Yes | Raider + publicly decryptable (single bit) | Verified via `FHE.checkSignatures` in `finalizeCrack` |
 | `dCHIP` balances & payouts | `euint64` | Yes | Token holder only (via EIP-712 permit) | Confidential end-to-end |
@@ -109,7 +110,7 @@ Measured directly via `@fhevm/hardhat-plugin-v3`'s `fhevm.computeTransactionHCU(
 | --- | ---: | ---: | ---: | ---: |
 | `createGenesisVault` | `2,182,624` | 10.9% | `369,032` | 7.4% |
 | `createArchitectVault` | `3,127,336` | 15.6% | `383,000` | 7.7% |
-| `raidVault` (full 4-step + shield + ERC-7984 transfer + payout) | `6,643,438` | **33.2%** | `1,568,032` | **31.4%** |
+| `raidVault` (full 4-step + shield + ERC-7984 payout + Proximity Sonar) | `7,637,566` | **38.2%** | `1,568,032` | **31.4%** |
 
 **Key HCU & Gas Optimizations:**
 - Balanced binary `OR` / `AND` trees in `GridMath.isOrthogonallyAdjacent` and `_validatePath` minimize sequential HCU depth.
@@ -125,12 +126,12 @@ All contracts are live and source-verified on **Ethereum Sepolia** (`chainId: 11
 | Contract | Sepolia Address | Etherscan (Verified Source) |
 | --- | --- | --- |
 | `DeadfallChip` (`dCHIP`, ERC-7984) | `0xa16852426A742bAD68d22e30f3DC3Fe9Bd1ac11D` | [View Verified Code ↗](https://sepolia.etherscan.io/address/0xa16852426A742bAD68d22e30f3DC3Fe9Bd1ac11D#code) |
-| `Deadfall` (Core Heist Engine) | `0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749` | [View Verified Code ↗](https://sepolia.etherscan.io/address/0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749#code) |
+| `Deadfall` (Core Heist Engine) | `0x267D9380f6b6c811A59c886C392aF77fD4a6EA3a` | [View Verified Code ↗](https://sepolia.etherscan.io/address/0x267D9380f6b6c811A59c886C392aF77fD4a6EA3a#code) |
 
 ### Live Seeded Sepolia Vaults (Ready to Play & Audit)
-- **Vault #0 (`01 · CITADEL`) — Genesis RNG:** `10 dCHIP` entry / `100 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0xb01c6e323c733c650261ed084d715e2007d88e1c58b91605a2551201e0b3239d))
-- **Vault #1 (`02 · MERIDIAN`) — Genesis RNG:** `25 dCHIP` entry / `250 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0x5750993cf5f5ba71c29897a5159e240867da067509c81f6f0cef354f479a20fb))
-- **Vault #2 (`03 · BLACKBOX`) — Genesis RNG:** `50 dCHIP` entry / `500 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0xb7e62bfd516aa770452b4c0305c156fb1aaccdbe51cb0384313121437a20b46a))
+- **Vault #0 (`01 · CITADEL`) — Genesis RNG:** `10 dCHIP` entry / `100 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0xd9a245caeca1c5fa9c4daa5ef213d55fc284e759889e17f421dd2a09029045f5))
+- **Vault #1 (`02 · MERIDIAN`) — Genesis RNG:** `25 dCHIP` entry / `250 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0x4efa4284d9c708e0cce1c43736092997311e3657b05707ea450d9659ff4c51c9))
+- **Vault #2 (`03 · BLACKBOX`) — Genesis RNG (Active with 2 live encrypted raids):** `50 dCHIP` entry / `500+ dCHIP` pot ([tx ↗](https://sepolia.etherscan.io/tx/0xa2e7985cc51cd9036aa14aac1130d1acb026ef63467ab0f28c6f21995d1eff61))
 - **Vault #3 (`04 · ARCHIVE`) — Audited Showcase Vault:** Pre-cracked & cryptographically verified on Sepolia via Zama KMS + `FHE.checkSignatures` (`status = AUDITED`, `initialTraps = 0x4243`, `remainingTraps = 0x4242` proving tile `A1` disarmed during Raid #0, `core = 0x0400` at tile `C3`).
 
 ---
@@ -145,7 +146,7 @@ npm run compile
 npm test
 ```
 
-All 8 automated FHEVM test suites pass (`12s`), verifying:
+All 9 automated FHEVM test suites pass, verifying:
 1. Faucet + Operator + Genesis Spawn (zero-bias RNG, zero core/trap overlap, zero human ACL)
 2. Architect Vault + Full Winning Raid (confidential jackpot transfer, post-win step halting)
 3. Shield Absorption + Persistent Mutating Traps across consecutive asynchronous raiders
@@ -154,6 +155,7 @@ All 8 automated FHEVM test suites pass (`12s`), verifying:
 6. Silent-Zero `ERC7984` Transfer Protection (unpaid raiders cannot win, mutate traps, or extract intel)
 7. Double-Crack Race Protection (second winning raid on already-cracked vault receives `0` payout)
 8. Provable Fairness Audit (`finalizeCrack`, `verifyVaultAudit`, tampered cleartext revert, expiry refund)
+9. Encrypted Proximity Sonar (exact orthogonal trap counts `0–4`, edge non-wrap, live post-disarm drop `2 → 1`, ACL isolation, unpaid zero-leakage guard)
 
 ### 2. Deploy & Seed on Sepolia
 ```bash

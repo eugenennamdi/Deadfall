@@ -55,6 +55,18 @@ export interface RaidRecordData {
   survivedSteps: Hex;
   intelTraps: Hex;
   intelSafe: Hex;
+  sonarTile: Hex;
+  sonarTraps: Hex;
+}
+
+export interface VaultActivityEvent {
+  kind: "created" | "raid" | "audited";
+  blockNumber: bigint;
+  txHash: Hex;
+  actor?: Address;
+  raidId?: number;
+  trapHandle?: Hex;
+  coreHandle?: Hex;
 }
 
 export function useVaultList() {
@@ -124,6 +136,84 @@ export function useVaultHandles(vaultId: number | null) {
   });
 }
 
+/**
+ * Fetches live Sepolia VaultCreated, RaidExecuted, and VaultAudited logs for a vault
+ * so players & judges can inspect the real chronological ciphertext handle mutation chain.
+ * ponytail: Bounded 45,000-block (~6.2d) lookback fits public RPC eth_getLogs limits without an indexer.
+ */
+export function useVaultActivity(vaultId: number | null) {
+  const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
+
+  return useQuery({
+    queryKey: ["deadfall", "vaultActivity", DEADFALL_ADDRESS, vaultId],
+    enabled: Boolean(publicClient && CONTRACTS_READY && vaultId !== null),
+    refetchInterval: 20_000,
+    queryFn: async (): Promise<VaultActivityEvent[]> => {
+      if (!publicClient || vaultId === null) return [];
+      try {
+        const latest = await publicClient.getBlockNumber();
+        const fromBlock = latest > 45_000n ? latest - 45_000n : 0n;
+        const vid = BigInt(vaultId);
+
+        const [createdLogs, raidLogs, auditLogs] = await Promise.all([
+          publicClient.getContractEvents({
+            address: DEADFALL_ADDRESS,
+            abi: DEADFALL_ABI,
+            eventName: "VaultCreated",
+            args: { vaultId: vid },
+            fromBlock,
+            toBlock: latest,
+          }),
+          publicClient.getContractEvents({
+            address: DEADFALL_ADDRESS,
+            abi: DEADFALL_ABI,
+            eventName: "RaidExecuted",
+            args: { vaultId: vid },
+            fromBlock,
+            toBlock: latest,
+          }),
+          publicClient.getContractEvents({
+            address: DEADFALL_ADDRESS,
+            abi: DEADFALL_ABI,
+            eventName: "VaultAudited",
+            args: { vaultId: vid },
+            fromBlock,
+            toBlock: latest,
+          }),
+        ]);
+
+        const events: VaultActivityEvent[] = [
+          ...createdLogs.map((l) => ({
+            kind: "created" as const,
+            blockNumber: l.blockNumber,
+            txHash: l.transactionHash,
+            actor: l.args.creator,
+            trapHandle: l.args.trapMaskHandle,
+            coreHandle: l.args.coreMaskHandle,
+          })),
+          ...raidLogs.map((l) => ({
+            kind: "raid" as const,
+            blockNumber: l.blockNumber,
+            txHash: l.transactionHash,
+            actor: l.args.raider,
+            raidId: l.args.raidId !== undefined ? Number(l.args.raidId) : undefined,
+            trapHandle: l.args.updatedTrapMaskHandle,
+          })),
+          ...auditLogs.map((l) => ({
+            kind: "audited" as const,
+            blockNumber: l.blockNumber,
+            txHash: l.transactionHash,
+          })),
+        ];
+
+        return events.sort((a, b) => (a.blockNumber === b.blockNumber ? 0 : a.blockNumber < b.blockNumber ? -1 : 1));
+      } catch {
+        return [];
+      }
+    },
+  });
+}
+
 export function useMyVaultRaids(vaultId: number | null, account: Address | undefined) {
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
 
@@ -161,6 +251,8 @@ export function useMyVaultRaids(vaultId: number | null, account: Address | undef
           survivedSteps: r.survivedSteps,
           intelTraps: r.intelTraps,
           intelSafe: r.intelSafe,
+          sonarTile: r.sonarTile,
+          sonarTraps: r.sonarTraps,
         }))
         .reverse(); // Newest raid first
     },

@@ -10,7 +10,7 @@ export const CHIP_ADDRESS = (
 ) as Address;
 
 export const DEADFALL_ADDRESS = (
-  process.env.NEXT_PUBLIC_DEADFALL_ADDRESS || "0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749"
+  process.env.NEXT_PUBLIC_DEADFALL_ADDRESS || "0x267D9380f6b6c811A59c886C392aF77fD4a6EA3a"
 ) as Address;
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
@@ -60,7 +60,7 @@ export const DEADFALL_CHIP_ABI = parseAbi([
 export const DEADFALL_ABI = parseAbi([
   "struct VaultSummary { uint256 id; uint8 mode; uint8 status; address creator; uint64 entryFee; uint64 shieldFee; uint64 declaredSeedPot; uint64 createdAt; uint64 expiresAt; uint32 raidCount; address publicWinner; uint256 winningRaidId; uint16 revealedInitialTraps; uint16 revealedRemainingTraps; uint16 revealedCore; }",
   "struct VaultHandles { bytes32 initialTrapMask; bytes32 trapMask; bytes32 coreMask; bytes32 potBalance; bytes32 isCracked; bytes32 winner; }",
-  "struct RaidRecord { uint256 raidId; uint256 vaultId; address raider; uint64 timestamp; bytes32 won; bytes32 pathValid; bytes32 survivedSteps; bytes32 intelTraps; bytes32 intelSafe; }",
+  "struct RaidRecord { uint256 raidId; uint256 vaultId; address raider; uint64 timestamp; bytes32 won; bytes32 pathValid; bytes32 survivedSteps; bytes32 intelTraps; bytes32 intelSafe; bytes32 sonarTile; bytes32 sonarTraps; }",
   "error InvalidVaultParams()",
   "error VaultNotFound(uint256 vaultId)",
   "error VaultNotActive(uint256 vaultId)",
@@ -70,6 +70,8 @@ export const DEADFALL_ABI = parseAbi([
   "error RaidDidNotWin()",
   "error VaultNotPendingAudit(uint256 vaultId)",
   "event VaultCreated(uint256 indexed vaultId, uint8 mode, address indexed creator, uint64 entryFee, uint64 shieldFee, uint64 expiresAt, bytes32 trapMaskHandle, bytes32 coreMaskHandle, bytes32 potBalanceHandle)",
+  "event RaidExecuted(uint256 indexed vaultId, uint256 indexed raidId, address indexed raider, bytes32 wonHandle, bytes32 pathValidHandle, bytes32 survivedStepsHandle, bytes32 intelTrapsHandle, bytes32 intelSafeHandle, bytes32 updatedTrapMaskHandle)",
+  "event VaultAudited(uint256 indexed vaultId, uint16 initialTraps, uint16 remainingTraps, uint16 coreMask)",
   "function vaultCount() external view returns (uint256)",
   "function getVaultSummary(uint256 vaultId) external view returns (VaultSummary)",
   "function getVaultHandles(uint256 vaultId) external view returns (VaultHandles)",

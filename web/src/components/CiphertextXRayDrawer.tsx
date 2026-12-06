@@ -9,11 +9,13 @@ import {
   CONTRACTS_READY,
   DEADFALL_ADDRESS,
   etherscanAddressUrl,
+  etherscanTxUrl,
   shortHex,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
 import type {
   RaidRecordData,
+  VaultActivityEvent,
   VaultHandlesData,
   VaultSummaryData,
 } from "@/hooks/useDeadfallData";
@@ -30,6 +32,7 @@ interface CiphertextXRayDrawerProps {
   onClose: () => void;
   vault: VaultSummaryData | null;
   handles: VaultHandlesData | null | undefined;
+  activity: VaultActivityEvent[];
   latestRaid: RaidRecordData | undefined;
   balanceHandle: string | undefined;
 }
@@ -141,9 +144,12 @@ export function CiphertextXRayDrawer({
   onClose,
   vault,
   handles,
+  activity,
   latestRaid,
   balanceHandle,
 }: CiphertextXRayDrawerProps) {
+  const [tab, setTab] = useState<"handles" | "why">("handles");
+
   const boardAcl: AclBadgeKind =
     vault?.status === 3
       ? "verified"
@@ -164,7 +170,7 @@ export function CiphertextXRayDrawer({
                 Ciphertext X-Ray
               </SheetTitle>
               <SheetDescription className="font-mono text-[10px] text-[#6D7788]">
-                Live Sepolia FHEVM bytes32 handles and ACL state
+                Live Sepolia FHEVM bytes32 handles &amp; confidentiality model
               </SheetDescription>
             </div>
           </div>
@@ -179,156 +185,293 @@ export function CiphertextXRayDrawer({
           </SheetClose>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-4">
-          {/* Vault Encrypted State */}
-          <div>
-            <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
-              Vault #{vault ? String(vault.id + 1).padStart(2, "0") : "--"} Handles
-            </div>
-            {handles ? (
-              <div className="space-y-1.5">
-                <HandleRow
-                  label="initialTrapMask"
-                  solidityType="euint16"
-                  handle={handles.initialTrapMask}
-                  acl={boardAcl}
-                />
-                <HandleRow
-                  label="trapMask"
-                  solidityType="euint16"
-                  handle={handles.trapMask}
-                  acl={boardAcl}
-                />
-                <HandleRow
-                  label="coreMask"
-                  solidityType="euint16"
-                  handle={handles.coreMask}
-                  acl={boardAcl}
-                />
-                <HandleRow
-                  label="potBalance"
-                  solidityType="euint64"
-                  handle={handles.potBalance}
-                  acl="locked"
-                />
-                <HandleRow
-                  label="isCracked"
-                  solidityType="ebool"
-                  handle={handles.isCracked}
-                  acl="locked"
-                />
-              </div>
-            ) : (
-              <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
-                Select a vault to inspect its live FHE handles.
-              </div>
-            )}
-          </div>
+        {/* Drawer Sub-Tabs */}
+        <div className="grid grid-cols-2 gap-1 border-b border-white/[0.08] bg-[#080B10] px-4 py-2">
+          {(
+            [
+              { id: "handles", label: "Live Handles" },
+              { id: "why", label: "Why Only FHE?" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                sfx.click();
+                setTab(t.id);
+              }}
+              className={`h-7 rounded-[2px] font-mono text-[10px] font-semibold tracking-wider uppercase transition-colors ${
+                tab === t.id
+                  ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
+                  : "text-[#6D7788] hover:text-[#B8C2D1]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-          {/* User Raid Intel Handles */}
-          <div>
-            <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
-              Latest Raid Intel Handles
+        {tab === "why" ? (
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 font-mono text-[11px] leading-relaxed text-[#B8C2D1]">
+            <div className="rounded-[2px] bg-[#080B10] p-3.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset]">
+              <div className="mb-1.5 font-display text-xs font-bold tracking-[0.12em] text-[#E5A00D] uppercase">
+                What Etherscan Sees vs. Your Wallet
+              </div>
+              <div className="divide-y divide-white/[0.06] text-[10px]">
+                <div className="flex justify-between gap-2 py-1.5">
+                  <span className="text-[#6D7788]">Board Traps &amp; Core</span>
+                  <span className="text-right text-[#F1F4F8]">
+                    Zero humans (`allowThis` only)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 py-1.5">
+                  <span className="text-[#6D7788]">Raid 4-Step Path</span>
+                  <span className="text-right text-[#F1F4F8]">Encrypted calldata (never stored)</span>
+                </div>
+                <div className="flex justify-between gap-2 py-1.5">
+                  <span className="text-[#6D7788]">Aegis Shield Flag</span>
+                  <span className="text-right text-[#F1F4F8]">Hidden via `FHE.select` fee</span>
+                </div>
+                <div className="flex justify-between gap-2 py-1.5">
+                  <span className="text-[#6D7788]">Reached Tiles + Sonar</span>
+                  <span className="text-right text-[#22B573]">Raider wallet ONLY (`FHE.allow`)</span>
+                </div>
+                <div className="flex justify-between gap-2 py-1.5">
+                  <span className="text-[#6D7788]">Pot &amp; Jackpot</span>
+                  <span className="text-right text-[#22B573]">Confidential ERC-7984 `euint64`</span>
+                </div>
+              </div>
             </div>
-            {latestRaid ? (
-              <div className="space-y-1.5">
-                <HandleRow
-                  label={`raid[${latestRaid.raidId}].won`}
-                  solidityType="ebool"
-                  handle={latestRaid.won}
-                  acl="public"
-                />
-                <HandleRow
-                  label={`raid[${latestRaid.raidId}].intelTraps`}
-                  solidityType="euint16"
-                  handle={latestRaid.intelTraps}
-                  acl="wallet"
-                />
-                <HandleRow
-                  label={`raid[${latestRaid.raidId}].intelSafe`}
-                  solidityType="euint16"
-                  handle={latestRaid.intelSafe}
-                  acl="wallet"
-                />
-                <HandleRow
-                  label={`raid[${latestRaid.raidId}].survivedSteps`}
-                  solidityType="euint8"
-                  handle={latestRaid.survivedSteps}
-                  acl="wallet"
-                />
-              </div>
-            ) : (
-              <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
-                Execute a raid on this vault to inspect your selective{" "}
-                <code className="text-[#E5A00D]">FHE.allow</code> handles live.
-              </div>
-            )}
-          </div>
 
-          {balanceHandle && (
+            <div className="space-y-2">
+              <div className="font-display text-xs font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
+                Why Every Non-FHE Alternative Breaks
+              </div>
+              <div className="rounded-[2px] bg-[#080B10] p-3 shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset]">
+                <div className="font-semibold text-[#F27A7A]">Transparent EVM</div>
+                <p className="mt-0.5 text-[10px] text-[#8B95A5]">
+                  Board layout, routes, shields, and pot are public — first observer cracks every
+                  vault in 1 transaction.
+                </p>
+              </div>
+              <div className="rounded-[2px] bg-[#080B10] p-3 shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset]">
+                <div className="font-semibold text-[#F5CA5C]">Commit-Reveal</div>
+                <p className="mt-0.5 text-[10px] text-[#8B95A5]">
+                  Requires an online dealer who knows the board. Cannot silently mutate traps or
+                  compute private sonar across asynchronous strangers.
+                </p>
+              </div>
+              <div className="rounded-[2px] bg-[#080B10] p-3 shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset]">
+                <div className="font-semibold text-[#F5CA5C]">ZK Proofs Alone</div>
+                <p className="mt-0.5 text-[10px] text-[#8B95A5]">
+                  ZK requires a prover who holds the witness. In Genesis Mode zero humans know the
+                  board, and consecutive raiders mutate shared encrypted `trapMask` blindly.
+                </p>
+              </div>
+              <div className="rounded-[2px] bg-[#22B573]/10 p-3 shadow-[0_0_0_1px_rgba(34,181,115,0.35)_inset]">
+                <div className="font-semibold text-[#22B573]">Zama FHEVM (DEADFALL)</div>
+                <p className="mt-0.5 text-[10px] text-[#D5DDE8]">
+                  On-chain `FHE.randEuint8()` spawns zero-human boards; branchless `euint16` math
+                  mutates traps and computes per-raider `sonarTraps` (`0–4`) privately; KMS
+                  `FHE.checkSignatures` proves fairness after the heist.
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 space-y-5 overflow-y-auto p-4">
+            {/* Vault Encrypted State */}
             <div>
               <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
-                ERC-7984 dCHIP Balance Handle
+                Vault #{vault ? String(vault.id + 1).padStart(2, "0") : "--"} Handles
               </div>
-              <HandleRow
-                label="confidentialBalanceOf"
-                solidityType="euint64"
-                handle={balanceHandle}
-                acl="wallet"
-              />
+              {handles ? (
+                <div className="space-y-1.5">
+                  <HandleRow
+                    label="initialTrapMask"
+                    solidityType="euint16"
+                    handle={handles.initialTrapMask}
+                    acl={boardAcl}
+                  />
+                  <HandleRow
+                    label="trapMask"
+                    solidityType="euint16"
+                    handle={handles.trapMask}
+                    acl={boardAcl}
+                  />
+                  <HandleRow
+                    label="coreMask"
+                    solidityType="euint16"
+                    handle={handles.coreMask}
+                    acl={boardAcl}
+                  />
+                  <HandleRow
+                    label="potBalance"
+                    solidityType="euint64"
+                    handle={handles.potBalance}
+                    acl="locked"
+                  />
+                  <HandleRow
+                    label="isCracked"
+                    solidityType="ebool"
+                    handle={handles.isCracked}
+                    acl="locked"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
+                  Select a vault to inspect its live FHE handles.
+                </div>
+              )}
             </div>
-          )}
 
-          {/* Measured HCU Budget */}
-          <div className="border-t border-white/[0.08] pt-3.5">
-            <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
-              Measured FHEVM HCU Budget
-            </div>
-            <div className="space-y-1.5 font-mono text-[10px] text-[#B8C2D1] tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-[#6D7788]">createGenesisVault</span>
-                <span>2.18M global · 0.37M depth</span>
+            {/* Real On-Chain Ciphertext Handle Mutation Timeline */}
+            {activity.length > 0 && (
+              <div>
+                <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
+                  On-Chain `trapMask` Handle Mutation Chain
+                </div>
+                <div className="space-y-1.5">
+                  {activity.map((ev, idx) => (
+                    <a
+                      key={`${ev.txHash}-${idx}`}
+                      href={etherscanTxUrl(ev.txHash)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-[2px] bg-[#080B10] px-2.5 py-2 font-mono text-[10px] shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset] transition-colors hover:shadow-[0_0_0_1px_rgba(229,160,13,0.4)_inset]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#F1F4F8]">
+                          {ev.kind === "created"
+                            ? "Vault Spawned"
+                            : ev.kind === "audited"
+                              ? "KMS Proof Verified"
+                              : `Raid #${ev.raidId} · ${ev.actor ? shortHex(ev.actor, 4, 3) : ""}`}
+                        </div>
+                        <div className="truncate text-[#8B95A5] tabular-nums">
+                          {ev.trapHandle
+                            ? `trapMask → ${shortHex(ev.trapHandle, 8, 6)}`
+                            : `Block #${ev.blockNumber.toString()}`}
+                        </div>
+                      </div>
+                      <ArrowSquareOut className="h-3.5 w-3.5 shrink-0 text-[#6D7788]" />
+                    </a>
+                  ))}
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#6D7788]">createArchitectVault</span>
-                <span>3.13M global · 0.38M depth</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#6D7788]">raidVault (4-step)</span>
-                <span className="font-semibold text-[#F1F4F8]">6.64M / 20M · 1.57M / 5M</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Verified Sepolia Etherscan Links */}
-          <div className="space-y-2 border-t border-white/[0.08] pt-3.5">
-            <div className="font-mono text-[10px] font-semibold tracking-wider text-[#6D7788] uppercase">
-              Verified Sepolia Contracts
-            </div>
-            {CONTRACTS_READY && (
-              <>
-                <a
-                  href={`${etherscanAddressUrl(DEADFALL_ADDRESS)}#code`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-[2px] bg-[#121721] px-3 py-2 font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#171F2E] hover:text-[#E5A00D]"
-                >
-                  <span>Deadfall.sol ({shortHex(DEADFALL_ADDRESS, 6, 4)})</span>
-                  <ArrowSquareOut className="h-3.5 w-3.5" />
-                </a>
-                <a
-                  href={`${etherscanAddressUrl(CHIP_ADDRESS)}#code`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-[2px] bg-[#121721] px-3 py-2 font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#171F2E] hover:text-[#E5A00D]"
-                >
-                  <span>DeadfallChip.sol ({shortHex(CHIP_ADDRESS, 6, 4)})</span>
-                  <ArrowSquareOut className="h-3.5 w-3.5" />
-                </a>
-              </>
             )}
+
+            {/* User Raid Intel + Proximity Sonar Handles */}
+            <div>
+              <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
+                Latest Raid Intel &amp; Sonar Handles
+              </div>
+              {latestRaid ? (
+                <div className="space-y-1.5">
+                  <HandleRow
+                    label={`raid[${latestRaid.raidId}].won`}
+                    solidityType="ebool"
+                    handle={latestRaid.won}
+                    acl="public"
+                  />
+                  <HandleRow
+                    label={`raid[${latestRaid.raidId}].intelTraps`}
+                    solidityType="euint16"
+                    handle={latestRaid.intelTraps}
+                    acl="wallet"
+                  />
+                  <HandleRow
+                    label={`raid[${latestRaid.raidId}].intelSafe`}
+                    solidityType="euint16"
+                    handle={latestRaid.intelSafe}
+                    acl="wallet"
+                  />
+                  <HandleRow
+                    label={`raid[${latestRaid.raidId}].sonarTile`}
+                    solidityType="euint16"
+                    handle={latestRaid.sonarTile}
+                    acl="wallet"
+                  />
+                  <HandleRow
+                    label={`raid[${latestRaid.raidId}].sonarTraps`}
+                    solidityType="euint8"
+                    handle={latestRaid.sonarTraps}
+                    acl="wallet"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
+                  Execute a raid on this vault to inspect your selective{" "}
+                  <code className="text-[#E5A00D]">FHE.allow</code> intel &amp; sonar handles live.
+                </div>
+              )}
+            </div>
+
+            {balanceHandle && (
+              <div>
+                <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
+                  ERC-7984 dCHIP Balance Handle
+                </div>
+                <HandleRow
+                  label="confidentialBalanceOf"
+                  solidityType="euint64"
+                  handle={balanceHandle}
+                  acl="wallet"
+                />
+              </div>
+            )}
+
+            {/* Measured HCU Budget */}
+            <div className="border-t border-white/[0.08] pt-3.5">
+              <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
+                Measured FHEVM HCU Budget
+              </div>
+              <div className="space-y-1.5 font-mono text-[10px] text-[#B8C2D1] tabular-nums">
+                <div className="flex justify-between">
+                  <span className="text-[#6D7788]">createGenesisVault</span>
+                  <span>2.18M global · 0.37M depth</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#6D7788]">createArchitectVault</span>
+                  <span>3.13M global · 0.38M depth</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#6D7788]">raidVault (4-step + Sonar)</span>
+                  <span className="font-semibold text-[#F1F4F8]">7.64M / 20M · 1.57M / 5M</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Verified Sepolia Etherscan Links */}
+            <div className="space-y-2 border-t border-white/[0.08] pt-3.5">
+              <div className="font-mono text-[10px] font-semibold tracking-wider text-[#6D7788] uppercase">
+                Verified Sepolia Contracts
+              </div>
+              {CONTRACTS_READY && (
+                <>
+                  <a
+                    href={`${etherscanAddressUrl(DEADFALL_ADDRESS)}#code`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between rounded-[2px] bg-[#121721] px-3 py-2 font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#171F2E] hover:text-[#E5A00D]"
+                  >
+                    <span>Deadfall.sol ({shortHex(DEADFALL_ADDRESS, 6, 4)})</span>
+                    <ArrowSquareOut className="h-3.5 w-3.5" />
+                  </a>
+                  <a
+                    href={`${etherscanAddressUrl(CHIP_ADDRESS)}#code`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between rounded-[2px] bg-[#121721] px-3 py-2 font-mono text-[11px] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[background-color,color] duration-150 hover:bg-[#171F2E] hover:text-[#E5A00D]"
+                  >
+                    <span>DeadfallChip.sol ({shortHex(CHIP_ADDRESS, 6, 4)})</span>
+                    <ArrowSquareOut className="h-3.5 w-3.5" />
+                  </a>
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </SheetContent>
     </Sheet>
   );

@@ -14,12 +14,14 @@ import { FairnessAuditModal } from "@/components/FairnessAuditModal";
 import {
   useChipBalanceHandle,
   useMyVaultRaids,
+  useVaultActivity,
   useVaultHandles,
   useVaultList,
   type RaidRecordData,
 } from "@/hooks/useDeadfallData";
 import {
   createInitialSimVaults,
+  executeRivalSimRaid,
   executeSimRaid,
   type SimRaidRecord,
   type SimVault,
@@ -61,6 +63,9 @@ export function DeadfallTerminal() {
   );
 
   const { data: vaultHandles } = useVaultHandles(selectedVault ? selectedVault.id : null);
+  const { data: vaultActivity = [] } = useVaultActivity(
+    playMode === "sepolia" && selectedVault ? selectedVault.id : null,
+  );
   const { data: myRaids = [], refetch: refetchRaids } = useMyVaultRaids(
     playMode === "sepolia" && selectedVault ? selectedVault.id : null,
     address,
@@ -78,10 +83,15 @@ export function DeadfallTerminal() {
   ): SimRaidRecord | { error: string } {
     const res = executeSimRaid(selectedSimVault, steps, useShield, simBalance);
     if ("error" in res) return res;
-    setSimVaults((prev) =>
-      prev.map((v) => (v.id === res.nextVault.id ? res.nextVault : v)),
-    );
+    setSimVaults((prev) => prev.map((v) => (v.id === res.nextVault.id ? res.nextVault : v)));
     setSimBalance(res.nextBalance);
+    return res.record;
+  }
+
+  function handleExecuteRivalSimRaid(): SimRaidRecord | { error: string } {
+    const res = executeRivalSimRaid(selectedSimVault);
+    if ("error" in res) return res;
+    setSimVaults((prev) => prev.map((v) => (v.id === res.nextVault.id ? res.nextVault : v)));
     return res.record;
   }
 
@@ -90,6 +100,15 @@ export function DeadfallTerminal() {
     setSelectedSimId(0);
     setSimBalance(500);
     toast.success("Fresh encrypted Sim Range boards generated.");
+  }
+
+  function handleNextSimVault() {
+    const nextOpen = simVaults.find((v) => !v.cracked && v.id !== selectedSimId);
+    if (nextOpen) {
+      setSelectedSimId(nextOpen.id);
+    } else {
+      handleResetSim();
+    }
   }
 
   const canvasAccent: "default" | "shield" | "audited" | "architect" =
@@ -103,7 +122,6 @@ export function DeadfallTerminal() {
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col">
-      {/* Live 60fps Atmospheric Vault & Reactive Particle Engine */}
       <ArenaBackdropCanvas accentMode={canvasAccent} />
 
       <div className="relative z-10 flex min-h-[100dvh] flex-col">
@@ -177,11 +195,15 @@ export function DeadfallTerminal() {
                   playMode={playMode}
                   vault={selectedVault}
                   vaultHandles={vaultHandles}
+                  vaultActivity={vaultActivity}
                   myRaids={myRaids}
                   onRefetchRaids={refetchRaids}
                   balanceHandle={balanceHandle}
                   simVault={selectedSimVault}
+                  hasMoreOpenSimVaults={simVaults.some((v) => !v.cracked && v.id !== selectedSimId)}
                   onExecuteSimRaid={handleExecuteSimRaid}
+                  onExecuteRivalRaid={handleExecuteRivalSimRaid}
+                  onNextSimVault={handleNextSimVault}
                   onSwitchToSim={() => setPlayMode("sim")}
                   onOpenWalletModal={() => setWalletModalOpen(true)}
                   onOpenXray={() => setXrayOpen(true)}
@@ -199,6 +221,7 @@ export function DeadfallTerminal() {
         onClose={() => setXrayOpen(false)}
         vault={selectedVault}
         handles={vaultHandles}
+        activity={vaultActivity}
         latestRaid={myRaids[0]}
         balanceHandle={balanceHandle}
       />

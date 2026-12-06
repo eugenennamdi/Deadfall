@@ -52,6 +52,20 @@ library GridMath {
         return FHE.ne(FHE.and(b, neighbors), uint16(0));
     }
 
+    /// @notice Counts bits set in `mask` that are orthogonally adjacent (N, S, E, W) to 1-hot tile `m` (0..4).
+    /// @dev Returns encrypted 0 when `m == 0`, preventing any leakage on unpaid or invalid raids.
+    function countAdjacentBits(euint16 m, euint16 mask) internal returns (euint8) {
+        ebool right = FHE.ne(FHE.and(FHE.shl(FHE.and(m, NOT_RIGHT_EDGE), uint8(1)), mask), uint16(0));
+        ebool left = FHE.ne(FHE.and(FHE.shr(FHE.and(m, NOT_LEFT_EDGE), uint8(1)), mask), uint16(0));
+        ebool down = FHE.ne(FHE.and(FHE.shl(m, uint8(4)), mask), uint16(0));
+        ebool up = FHE.ne(FHE.and(FHE.shr(m, uint8(4)), mask), uint16(0));
+
+        // Balanced addition tree minimizes sequential HCU depth.
+        euint8 horiz = FHE.add(FHE.asEuint8(right), FHE.asEuint8(left));
+        euint8 vert = FHE.add(FHE.asEuint8(down), FHE.asEuint8(up));
+        return FHE.add(horiz, vert);
+    }
+
     /// @notice Converts an encrypted 4-bit tile index (0..15) into a 1-hot `euint16` bitmask.
     function bitMaskFromIndex4(euint8 idx4) internal returns (euint16) {
         // Explicit mask to 0..15 guarantees shift amount < 16 across all FHEVM protocol versions.

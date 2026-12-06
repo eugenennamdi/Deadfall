@@ -139,55 +139,65 @@ async function main() {
     };
   }
 
-  // 1. Mint 1,500 dCHIP (3 faucet claims) and approve Deadfall as operator
-  console.log("\n1/5 Minting dCHIP and approving Deadfall operator...");
-  for (let i = 0; i < 3; i++) {
-    await (await chip.faucet()).wait();
+  const existingAuditId = process.env.AUDIT_EXISTING_VAULT_ID?.trim();
+  let auditVaultId: bigint;
+
+  if (existingAuditId !== undefined && existingAuditId !== "") {
+    auditVaultId = BigInt(existingAuditId);
+    console.log(`\nResuming audit showcase raids + KMS verification on Vault #${auditVaultId}...`);
+  } else {
+    // 1. Mint 1,500 dCHIP (3 faucet claims) and approve Deadfall as operator
+    console.log("\n1/5 Minting dCHIP and approving Deadfall operator...");
+    for (let i = 0; i < 3; i++) {
+      await (await chip.faucet()).wait();
+    }
+    const expiry = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
+    await (await chip.setOperator(deadfallAddress, expiry)).wait();
+
+    // 2. Seed 3 Live Genesis Vaults
+    const genesisConfigs = [
+      { name: "Genesis #0 (Rookie)", entryFee: 10n * DCHIP, seedPot: 100n * DCHIP },
+      { name: "Genesis #1 (Shadow)", entryFee: 25n * DCHIP, seedPot: 250n * DCHIP },
+      { name: "Genesis #2 (Black-Site)", entryFee: 50n * DCHIP, seedPot: 500n * DCHIP },
+    ];
+
+    console.log("2/5 Spawning 3 live Genesis Vaults (on-chain FHE RNG)...");
+    for (const cfg of genesisConfigs) {
+      const tx = await deadfall.createGenesisVault(cfg.entryFee, cfg.seedPot, FOURTEEN_DAYS);
+      await tx.wait();
+      console.log(`    Created ${cfg.name} (tx: ${tx.hash})`);
+    }
+
+    // 3. Seed 1 Architect Vault -> Raid 0 (disarms tile 0 trap) -> Raid 1 (cracks Core at tile 10)
+    console.log("3/5 Creating Audit Showcase Architect Vault + executing 2 raids (1 trap disarm + 1 crack)...");
+    const encBoard = await encryptValues([
+      { type: "euint16", value: bit(10) }, // Core at tile 10
+      { type: "euint16", value: bit(0) },  // Trap 1 at tile 0 (will be disarmed)
+      { type: "euint16", value: bit(1) },  // Trap 2 at tile 1
+      { type: "euint16", value: bit(6) },  // Trap 3 at tile 6
+      { type: "euint16", value: bit(9) },  // Trap 4 at tile 9
+      { type: "euint16", value: bit(14) }, // Trap 5 at tile 14
+    ]);
+    const createReceipt = await (
+      await deadfall.createArchitectVault(
+        encBoard.encryptedValues[0]!,
+        [
+          encBoard.encryptedValues[1]!,
+          encBoard.encryptedValues[2]!,
+          encBoard.encryptedValues[3]!,
+          encBoard.encryptedValues[4]!,
+          encBoard.encryptedValues[5]!,
+        ],
+        encBoard.inputProof,
+        10n * DCHIP,
+        150n * DCHIP,
+        FOURTEEN_DAYS,
+      )
+    ).wait();
+    const createdTopic = deadfall.interface.getEvent("VaultCreated").topicHash;
+    const createdLog = createReceipt!.logs.find((l: { topics: readonly string[] }) => l.topics[0] === createdTopic);
+    auditVaultId = createdLog ? BigInt(createdLog.topics[1]!) : (await deadfall.vaultCount()) - 1n;
   }
-  const expiry = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
-  await (await chip.setOperator(deadfallAddress, expiry)).wait();
-
-  // 2. Seed 3 Live Genesis Vaults
-  const genesisConfigs = [
-    { name: "Genesis #0 (Rookie)", entryFee: 10n * DCHIP, seedPot: 100n * DCHIP },
-    { name: "Genesis #1 (Shadow)", entryFee: 25n * DCHIP, seedPot: 250n * DCHIP },
-    { name: "Genesis #2 (Black-Site)", entryFee: 50n * DCHIP, seedPot: 500n * DCHIP },
-  ];
-
-  console.log("2/5 Spawning 3 live Genesis Vaults (on-chain FHE RNG)...");
-  for (const cfg of genesisConfigs) {
-    const tx = await deadfall.createGenesisVault(cfg.entryFee, cfg.seedPot, FOURTEEN_DAYS);
-    await tx.wait();
-    console.log(`    Created ${cfg.name} (tx: ${tx.hash})`);
-  }
-
-  // 3. Seed 1 Architect Vault -> Raid 0 (disarms tile 0 trap) -> Raid 1 (cracks Core at tile 10)
-  console.log("3/5 Creating Audit Showcase Architect Vault + executing 2 raids (1 trap disarm + 1 crack)...");
-  const auditVaultId = await deadfall.vaultCount();
-  const encBoard = await encryptValues([
-    { type: "euint16", value: bit(10) }, // Core at tile 10
-    { type: "euint16", value: bit(0) },  // Trap 1 at tile 0 (will be disarmed)
-    { type: "euint16", value: bit(1) },  // Trap 2 at tile 1
-    { type: "euint16", value: bit(6) },  // Trap 3 at tile 6
-    { type: "euint16", value: bit(9) },  // Trap 4 at tile 9
-    { type: "euint16", value: bit(14) }, // Trap 5 at tile 14
-  ]);
-  await (
-    await deadfall.createArchitectVault(
-      encBoard.encryptedValues[0]!,
-      [
-        encBoard.encryptedValues[1]!,
-        encBoard.encryptedValues[2]!,
-        encBoard.encryptedValues[3]!,
-        encBoard.encryptedValues[4]!,
-        encBoard.encryptedValues[5]!,
-      ],
-      encBoard.inputProof,
-      10n * DCHIP,
-      150n * DCHIP,
-      FOURTEEN_DAYS,
-    )
-  ).wait();
 
   // Raid 0: step on tile 0 trap -> disarms tile 0 trap, dies on step 0
   const encLoseRaid = await encryptValues([
@@ -235,7 +245,7 @@ async function main() {
 
   // 4. Finalize Crack with KMS signature
   console.log("4/5 Finalizing crack via KMS public decryption + FHE.checkSignatures...");
-  const winRec = await deadfall.getRaidRecord(auditVaultId, 1);
+  const winRec = await retry("getRaidRecord", () => deadfall.getRaidRecord(auditVaultId, 1));
   const winDecrypt = await publicDecryptWithProof([winRec.won as Hex]);
   const clearWon = Boolean(winDecrypt.clearValues[0]);
   if (!clearWon) throw new Error("Expected winning raid to decrypt to true!");

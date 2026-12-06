@@ -14,11 +14,16 @@ async function main() {
   console.log(`[DEADFALL DEPLOY] Deployer: ${deployer.address}`);
   console.log(`[DEADFALL DEPLOY] Balance: ${ethers.formatEther(balance)} ETH\n`);
 
-  console.log("1/2 Deploying DeadfallChip (ERC-7984 dCHIP)...");
-  const chip = await ethers.deployContract("DeadfallChip", [], deployer);
-  await chip.waitForDeployment();
-  const chipAddress = await chip.getAddress();
-  console.log(`    DeadfallChip deployed at: ${chipAddress}`);
+  let chipAddress = (process.env.REUSE_CHIP_ADDRESS || "").trim();
+  if (chipAddress) {
+    console.log(`1/2 Reusing existing DeadfallChip at: ${chipAddress}`);
+  } else {
+    console.log("1/2 Deploying DeadfallChip (ERC-7984 dCHIP)...");
+    const chip = await ethers.deployContract("DeadfallChip", [], deployer);
+    await chip.waitForDeployment();
+    chipAddress = await chip.getAddress();
+    console.log(`    DeadfallChip deployed at: ${chipAddress}`);
+  }
 
   console.log("2/2 Deploying Deadfall (Core Encrypted Heist Engine)...");
   const deadfall = await ethers.deployContract("Deadfall", [chipAddress], deployer);

@@ -96,6 +96,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         euint8 survivedSteps;
         euint16 intelTraps;
         euint16 intelSafe;
+        euint16 sonarTile;
+        euint8 sonarTraps;
     }
 
     struct SimResult {
@@ -105,7 +107,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         euint16 updatedTraps;
         euint16 intelTraps;
         euint16 intelSafe;
+        euint16 lastTile;
         euint8 survivedSteps;
+        euint8 sonarTraps;
         euint16 coreMask;
         euint16 zero16;
     }
@@ -615,6 +619,7 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         res.updatedTraps = startTraps;
         res.intelTraps = zero16;
         res.intelSafe = zero16;
+        res.lastTile = zero16;
         res.survivedSteps = FHE.asEuint8(uint8(0));
         res.coreMask = coreMask;
         res.zero16 = zero16;
@@ -623,6 +628,10 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         _advanceStep(res, steps[1], 1);
         _advanceStep(res, steps[2], 2);
         _advanceStep(res, steps[3], 3);
+
+        // Homomorphic Minesweeper-style proximity sonar: count armed orthogonal neighbor traps
+        // around the raider's final reached tile (post-disarm; returns 0 if raid never started).
+        res.sonarTraps = GridMath.countAdjacentBits(res.lastTile, res.updatedTraps);
     }
 
     function _advanceStep(SimResult memory res, euint16 stepMask, uint8 stepIdx) private {
@@ -645,6 +654,11 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
 
         euint16 safeBit = FHE.select(safeStep, stepMask, res.zero16);
         res.intelSafe = stepIdx == 0 ? safeBit : FHE.or(res.intelSafe, safeBit);
+
+        // Track the final reached 1-hot tile for post-raid encrypted proximity sonar.
+        res.lastTile = stepIdx == 0
+            ? FHE.or(hitTrapBit, safeBit)
+            : FHE.select(active, stepMask, res.lastTile);
 
         // Because fatalHit => active, survived = active && !fatalHit == active ^ fatalHit.
         euint8 survivedInc = FHE.asEuint8(FHE.xor(active, fatalHit));
@@ -686,6 +700,12 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         FHE.allowThis(sim.intelSafe);
         FHE.allow(sim.intelSafe, raider);
 
+        FHE.allowThis(sim.lastTile);
+        FHE.allow(sim.lastTile, raider);
+
+        FHE.allowThis(sim.sonarTraps);
+        FHE.allow(sim.sonarTraps, raider);
+
         raidId = _vaultRaids[vaultId].length;
         _vaultRaids[vaultId].push(
             RaidRecord({
@@ -697,7 +717,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
                 pathValid: pathValid,
                 survivedSteps: sim.survivedSteps,
                 intelTraps: sim.intelTraps,
-                intelSafe: sim.intelSafe
+                intelSafe: sim.intelSafe,
+                sonarTile: sim.lastTile,
+                sonarTraps: sim.sonarTraps
             })
         );
         _raiderVaultRaidIds[vaultId][raider].push(raidId);

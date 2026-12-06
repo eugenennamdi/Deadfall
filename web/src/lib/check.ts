@@ -10,14 +10,16 @@ import {
 import {
   INNER_MASK,
   PERIMETER_MASK,
+  countAdjacentBits,
+  getRemainingCoreCandidates,
   isOrthogonallyAdjacent,
   maskToTiles,
   tilesToMask,
   validateRaidPath,
 } from "./grid.ts";
-import { executeSimRaid, type SimVault } from "./simEngine.ts";
+import { executeRivalSimRaid, executeSimRaid, type SimVault } from "./simEngine.ts";
 
-// 1. Grid bitmask & orthogonal path invariants (must match GridMath.sol)
+// 1. Grid bitmask, orthogonal adjacency & countAdjacentBits invariants (must match GridMath.sol)
 assert.equal(PERIMETER_MASK | INNER_MASK, 0xffff);
 assert.equal(PERIMETER_MASK & INNER_MASK, 0);
 assert.deepEqual(maskToTiles(INNER_MASK), [5, 6, 9, 10]);
@@ -28,6 +30,13 @@ assert.equal(isOrthogonallyAdjacent(0, 5), false, "Diagonal must not be adjacent
 assert.equal(validateRaidPath([0, 1, 5, 6]).valid, true);
 assert.equal(validateRaidPath([5, 6, 10, 9]).valid, false, "Must start on perimeter");
 assert.equal(validateRaidPath([0, 1, 2]).valid, false, "Must have exactly 4 steps");
+
+// Proximity sonar neighbor counting (including corner & row-wrap boundary checks)
+assert.equal(countAdjacentBits(5, tilesToMask([1, 4, 6, 9])), 4, "Center tile max 4 neighbors");
+assert.equal(countAdjacentBits(3, tilesToMask([4])), 0, "Tile 4 must not wrap onto tile 3");
+assert.equal(countAdjacentBits(4, tilesToMask([3])), 0, "Tile 3 must not wrap onto tile 4");
+assert.equal(countAdjacentBits(0, tilesToMask([1, 4, 5])), 2, "Corner counts only orthogonal");
+assert.deepEqual(getRemainingCoreCandidates(tilesToMask([5, 6]), tilesToMask([9])), [10]);
 
 // 2. dCHIP parsing & formatting edge cases
 assert.equal(parseDchip("10"), 10_000_000n);
@@ -41,7 +50,7 @@ assert.equal(parseDchip(String(MAX_UINT64 / 1_000_000n)) > 0n, true);
 assert.equal(formatDchip(10_500_000n), "10.5");
 assert.equal(formatDchip(500_000_000n), "500");
 
-// 3. Human-readable parseAbi integrity (matches deployed Sepolia contracts)
+// 3. Human-readable parseAbi integrity (matches deployed Sepolia v2 contracts)
 const fnNames = new Set<string>(
   [...DEADFALL_CHIP_ABI, ...DEADFALL_ABI]
     .filter((item) => item.type === "function")
@@ -64,47 +73,62 @@ for (const name of [
 ]) {
   assert.ok(fnNames.has(name), `Missing ABI function: ${name}`);
 }
-// Spot-check exact 4-byte selector on raidVault
 assert.equal(
   toFunctionSelector("raidVault(uint256,bytes32[4],bytes32,bytes)"),
   toFunctionSelector(DEADFALL_ABI.find((x) => x.type === "function" && x.name === "raidVault")!),
 );
 
-// 4. Sim engine bit-for-bit parity with Deadfall.sol
+// 4. Sim engine bit-for-bit parity with Deadfall.sol (including Proximity Sonar + Rival Raider)
 const baseVault: SimVault = {
   id: 0,
   codename: "TEST",
   entryFee: 10,
   shieldFee: 5,
   potBalance: 100,
-  initialTrapMask: tilesToMask([0, 4, 6]),
-  trapMask: tilesToMask([0, 4, 6]),
+  initialTrapMask: tilesToMask([0, 4, 6, 8]),
+  trapMask: tilesToMask([0, 4, 6, 8]),
   coreMask: tilesToMask([5]),
   cracked: false,
+  crackedByRival: false,
+  currentTrapHandle: "0x1111111111111111000000000000000000000000000000000000000000000000",
   raids: [],
   discoveredSafeMask: 0,
   discoveredTrapMask: 0,
+  sonarMap: {},
 };
 
-// Raid A with Aegis Shield: hits trap 0 (absorbed + disarmed), hits trap 4 (fatal + disarmed), never sees tile 5 or 6
+// Raid A with Aegis Shield: hits trap 0 (absorbed + disarmed), hits trap 4 (fatal + disarmed),
+// final tile = 4 (A2), remaining orthogonal traps around 4 = {8 (A3)} -> sonarTraps === 1!
 const r1 = executeSimRaid(baseVault, [0, 4, 5, 6], true, 100);
 assert.ok(!("error" in r1));
 assert.equal(r1.record.won, false);
 assert.equal(r1.record.survivedSteps, 1);
 assert.equal(r1.record.intelTraps, tilesToMask([0, 4]));
 assert.equal(r1.record.intelSafe, 0);
-assert.equal(r1.nextVault.trapMask, tilesToMask([6]), "Traps 0 and 4 disarmed persistently");
+assert.equal(r1.record.sonarTile, tilesToMask([4]));
+assert.equal(r1.record.sonarTraps, 1, "Post-disarm sonar at tile 4 counts remaining neighbor trap 8");
+assert.equal(r1.nextVault.sonarMap[4], 1);
+assert.equal(r1.nextVault.trapMask, tilesToMask([6, 8]), "Traps 0 and 4 disarmed persistently");
 assert.equal(r1.nextVault.potBalance, 115);
 assert.equal(r1.nextBalance, 85);
 
-// Raid B without Shield: walks over disarmed 0 and 4, breaches Core at 5, halts before trap 6
+// Rival raid rotates handle and grows pot without leaking rival intel into player's discovered masks
+const rival = executeRivalSimRaid(r1.nextVault);
+assert.ok(!("error" in rival));
+assert.notEqual(rival.nextVault.currentTrapHandle, r1.nextVault.currentTrapHandle);
+assert.equal(rival.nextVault.discoveredSafeMask, r1.nextVault.discoveredSafeMask);
+assert.equal(rival.nextVault.discoveredTrapMask, r1.nextVault.discoveredTrapMask);
+
+// Raid B without Shield on r1.nextVault: walks over disarmed 0 and 4, breaches Core at 5, halts before trap 6
 const r2 = executeSimRaid(r1.nextVault, [0, 4, 5, 6], false, r1.nextBalance);
 assert.ok(!("error" in r2));
 assert.equal(r2.record.won, true);
 assert.equal(r2.record.survivedSteps, 3);
 assert.equal(r2.record.intelSafe, tilesToMask([0, 4, 5]));
 assert.equal(r2.record.intelTraps, 0);
-assert.equal(r2.nextVault.trapMask, tilesToMask([6]), "Trap 6 untouched post-win");
+assert.equal(r2.record.sonarTile, tilesToMask([5]));
+assert.equal(r2.record.sonarTraps, 1, "Neighbor trap 6 remains armed post-win");
+assert.equal(r2.nextVault.trapMask, tilesToMask([6, 8]), "Trap 6 untouched post-win");
 assert.equal(r2.record.payoutDchip, 125);
 assert.equal(r2.nextBalance, 200);
 assert.equal(r2.nextVault.cracked, true);
@@ -113,4 +137,4 @@ assert.equal(r2.nextVault.cracked, true);
 const r3 = executeSimRaid(r2.nextVault, [0, 4, 5, 6], false, 200);
 assert.ok("error" in r3);
 
-console.log("✓ Deadfall frontend logic & ABI self-check passed");
+console.log("✓ Deadfall frontend logic, Proximity Sonar, Rival AI & ABI self-check passed");
