@@ -18,11 +18,11 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Et
 ## Judge Quick-Start (Play & Verify in 60 Seconds)
 
 ### Option A — Live Sepolia Testnet
-1. **Connect Wallet** (EIP-6963 auto-detects MetaMask, Rabby, Rainbow, Coinbase Wallet) on **Ethereum Sepolia** (`chainId: 11155111`).
-2. **Claim Free Confidential Stakes:** Click **Step 1 · Claim 500 Free dCHIP** (or `+ 500` in the top bar) to mint `500` encrypted `ERC-7984` `dCHIP` via `DeadfallChip.faucet()`.
-3. **Plot Your Encrypted Breach Vector:** Pick `01 · CITADEL` (Genesis RNG), click or drag **4 orthogonal tiles** starting on the outer perimeter (`0xF99F`) heading into the 2×2 center Core bay (`0x0660`), and optionally arm **Aegis Shield** (`+50%` stake to absorb and disarm 1 Deadfall).
+1. **Connect Wallet** (EIP-6963 browser wallets or Reown WalletConnect v2 QR) on **Ethereum Sepolia** (`chainId: 11155111`).
+2. **Claim Free Confidential Stakes:** Click **Claim 500 Free dCHIP** (or `+ 500` in the top bar) to mint `500` encrypted `ERC-7984` `dCHIP` via `DeadfallChip.faucet()`.
+3. **Plot Your Encrypted Breach Vector:** Pick `01 · CITADEL` (Genesis RNG), tap or drag **4 connected tiles** starting on any outer edge heading into the green 2×2 **Core Zone** (`B2`–`C3`), and optionally toggle **Aegis Shield** (`+50%` stake to absorb and disarm 1 Deadfall).
 4. **Inspect Live Ciphertexts:** Click **X-Ray** to see live Sepolia `bytes32` handles (`initialTrapMask`, `trapMask`, `coreMask`, `potBalance`) locked to `Contract Only`.
-5. **Execute & Decrypt Personal Intel:** Click **Authorize & Breach** → confirm tx → click **Decrypt** on your raid record to grant an explicit EIP-712 permit and reveal *only* the tiles you reached, directly onto your tactical grid.
+5. **Execute & Decrypt Personal Intel:** Click **Authorize & Breach** → confirm tx → click **Decrypt Intel** directly above the board to grant an explicit EIP-712 permit and reveal *only* the tiles you reached.
 6. **Verify Cryptographic Fairness:** Select **`04 · ARCHIVE`** (a pre-cracked & audited Sepolia vault) and click **KMS Proof** to inspect the on-chain `FHE.checkSignatures` proof showing `A1` disarmed during Raid #0 and the hidden Core proven at `C3`.
 
 ### Option B — Zero-Gas Sim Range

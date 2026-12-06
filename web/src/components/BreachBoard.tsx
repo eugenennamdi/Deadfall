@@ -3,14 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
-import {
-  useConfidentialIsOperator,
-  useConfidentialSetOperator,
-  useEncrypt,
-  useGrantPermit,
-  useHasPermit,
-  useZamaSDK,
-} from "@zama-fhe/react-sdk";
+import { useEncrypt, useGrantPermit, useHasPermit, useZamaSDK } from "@zama-fhe/react-sdk";
 import { toast } from "sonner";
 import {
   ArrowCounterClockwise,
@@ -24,13 +17,13 @@ import {
 } from "@phosphor-icons/react";
 import {
   CHIP_ADDRESS,
+  CONTRACTS_READY,
   DEADFALL_ABI,
   DEADFALL_ADDRESS,
-  DEADFALL_CHIP_ABI,
   SEPOLIA_CHAIN_ID,
+  ZERO_BYTES32,
   etherscanTxUrl,
   formatDchip,
-  isConfiguredAddress,
   shortHex,
 } from "@/lib/contracts";
 import {
@@ -54,7 +47,9 @@ import {
 import { sfx } from "@/lib/sfx";
 import { emitVfxBurst } from "@/lib/vfxBus";
 import {
-  useMyVaultRaids,
+  useDeadfallFaucet,
+  useDeadfallOperator,
+  useNowSec,
   useRefreshDeadfall,
   type RaidRecordData,
   type VaultHandlesData,
@@ -75,12 +70,11 @@ interface BreachBoardProps {
   playMode: "sepolia" | "sim";
   vault: VaultSummaryData | null;
   vaultHandles: VaultHandlesData | null | undefined;
+  myRaids: RaidRecordData[];
+  onRefetchRaids: () => Promise<unknown>;
   balanceHandle: string | undefined;
   simVault: SimVault;
-  onExecuteSimRaid: (
-    steps: number[],
-    useShield: boolean,
-  ) => SimRaidRecord | { error: string };
+  onExecuteSimRaid: (steps: number[], useShield: boolean) => SimRaidRecord | { error: string };
   onSwitchToSim: () => void;
   onOpenWalletModal: () => void;
   onOpenXray: () => void;
@@ -100,7 +94,7 @@ interface FloatingCallout {
 const BREACH_STAGES = [
   { id: 1, title: "Encrypting 4-step path & Aegis flag", sub: "Client-side TFHE WASM + ZK input proof" },
   { id: 2, title: "Broadcasting ciphertext to Sepolia", sub: "Hidden path + confidential ERC-7984 stake" },
-  { id: 3, title: "Blind FHEVM coprocessor execution", sub: "6.64M HCU branchless simulation · silent disarm" },
+  { id: 3, title: "Blind FHEVM coprocessor execution", sub: "Branchless simulation · silent trap disarm" },
   { id: 4, title: "Sealing personal ACL intel", sub: "FHE.allow locks reached tiles to your wallet" },
 ] as const;
 
@@ -108,6 +102,8 @@ export function BreachBoard({
   playMode,
   vault,
   vaultHandles,
+  myRaids,
+  onRefetchRaids,
   balanceHandle,
   simVault,
   onExecuteSimRaid,
@@ -126,6 +122,17 @@ export function BreachBoard({
   const grantPermit = useGrantPermit();
   const refresh = useRefreshDeadfall();
   const shouldReduceMotion = useReducedMotion();
+  const nowSec = useNowSec(15_000);
+
+  const isSim = playMode === "sim";
+  const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
+  const { claimFaucet, minting: claimingFaucet } = useDeadfallFaucet();
+  const operator = useDeadfallOperator(!isSim);
+
+  const { data: hasPermit } = useHasPermit(
+    { contractAddresses: CONTRACTS_READY ? [CHIP_ADDRESS, DEADFALL_ADDRESS] : [] },
+    { enabled: Boolean(!isSim && isConnected && !wrongChain && CONTRACTS_READY) },
+  );
 
   const [steps, setSteps] = useState<number[]>([]);
   const [useShield, setUseShield] = useState(false);
@@ -134,7 +141,6 @@ export function BreachBoard({
   const [lastTxHash, setLastTxHash] = useState<string | null>(null);
   const [decryptingRaidId, setDecryptingRaidId] = useState<number | null>(null);
   const [triggeringExpiry, setTriggeringExpiry] = useState(false);
-  const [claimingFaucet, setClaimingFaucet] = useState(false);
   const [shakeBoard, setShakeBoard] = useState(false);
   const [freshRevealTiles, setFreshRevealTiles] = useState<number[]>([]);
   const [activePlaybackTile, setActivePlaybackTile] = useState<number | null>(null);
@@ -160,33 +166,6 @@ export function BreachBoard({
   const rawRotateY = useMotionValue(0);
   const rotateX = useSpring(rawRotateX, { stiffness: 150, damping: 24 });
   const rotateY = useSpring(rawRotateY, { stiffness: 150, damping: 24 });
-
-  const contractsReady = isConfiguredAddress(CHIP_ADDRESS) && isConfiguredAddress(DEADFALL_ADDRESS);
-  const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
-  const isSim = playMode === "sim";
-
-  const { data: myRaids = [], refetch: refetchRaids } = useMyVaultRaids(
-    !isSim && vault ? vault.id : null,
-    address,
-  );
-
-  const { data: hasPermit } = useHasPermit(
-    { contractAddresses: contractsReady ? [CHIP_ADDRESS, DEADFALL_ADDRESS] : [] },
-    { enabled: Boolean(!isSim && isConnected && !wrongChain && contractsReady) },
-  );
-
-  const { data: isOperator, refetch: refetchOperator } = useConfidentialIsOperator(
-    {
-      address: contractsReady ? CHIP_ADDRESS : undefined,
-      spender: contractsReady ? DEADFALL_ADDRESS : undefined,
-      holder: address,
-    },
-    { enabled: Boolean(!isSim && isConnected && !wrongChain && contractsReady && address) },
-  );
-
-  const setOperator = useConfidentialSetOperator(CHIP_ADDRESS, {
-    onSuccess: () => void refetchOperator(),
-  });
 
   const activeTargetKey = isSim ? `sim-${simVault.id}` : `sep-${vault?.id ?? "none"}`;
 
@@ -222,22 +201,22 @@ export function BreachBoard({
   const validNextTiles = useMemo(() => getValidNextTiles(steps), [steps]);
   const pathCheck = useMemo(() => validateRaidPath(steps), [steps]);
 
-  const winningDecryptedRaid = useMemo(() => {
-    if (isSim) return undefined;
-    for (const r of myRaids) {
-      if (localIntel.raids[r.raidId]?.won) return r;
-    }
-    return undefined;
-  }, [isSim, myRaids, localIntel.raids]);
+  const winningDecryptedRaid = useMemo(
+    () => (isSim ? undefined : myRaids.find((r) => localIntel.raids[r.raidId]?.won)),
+    [isSim, myRaids, localIntel.raids],
+  );
+
+  const pendingDecryptRaid = useMemo(
+    () => (isSim ? undefined : myRaids.find((r) => !localIntel.raids[r.raidId])),
+    [isSim, myRaids, localIntel.raids],
+  );
 
   function getTileViewportCenter(tile: number): { x: number; y: number } {
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect) return { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
-    const col = tileCol(tile);
-    const row = tileRow(tile);
     return {
-      x: rect.left + ((col + 0.5) / 4) * rect.width,
-      y: rect.top + ((row + 0.5) / 4) * rect.height,
+      x: rect.left + ((tileCol(tile) + 0.5) / 4) * rect.width,
+      y: rect.top + ((tileRow(tile) + 0.5) / 4) * rect.height,
     };
   }
 
@@ -247,33 +226,6 @@ export function BreachBoard({
     setTimeout(() => {
       setCallouts((prev) => prev.filter((c) => c.id !== id));
     }, 1150);
-  }
-
-  function handleBoardPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    // Support continuous drag-to-plot on BOTH touchscreens and mice via hit-testing.
-    if (dragActiveRef.current && canRaid) {
-      const target = document.elementFromPoint(e.clientX, e.clientY);
-      const tileEl = target?.closest<HTMLElement>("[data-tile]");
-      if (tileEl?.dataset.tile !== undefined) {
-        const hoveredTile = Number(tileEl.dataset.tile);
-        if (!Number.isNaN(hoveredTile)) {
-          tryAppendTile(hoveredTile);
-        }
-      }
-      return;
-    }
-
-    if (shouldReduceMotion || e.pointerType !== "mouse") return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    rawRotateY.set(nx * 3.5);
-    rawRotateX.set(-ny * 3.5);
-  }
-
-  function handleBoardPointerLeave() {
-    rawRotateX.set(0);
-    rawRotateY.set(0);
   }
 
   if (!isSim && !vault) {
@@ -295,15 +247,15 @@ export function BreachBoard({
     );
   }
 
-  const nowSec = Math.floor(Date.now() / 1000);
-  const isExpired = !isSim && vault!.status === 0 && nowSec >= vault!.expiresAt;
+  const isExpired = !isSim && vault!.status === 0 && nowSec > 0 && nowSec >= vault!.expiresAt;
   const isAudited = isSim ? simVault.cracked : vault!.status === 3;
   const isPendingAudit = !isSim && (vault!.status === 1 || vault!.status === 2);
   const canRaid = isSim ? !simVault.cracked && !simPlaying : vault!.status === 0 && !isExpired;
 
   const displayEntry = isSim ? String(simVault.entryFee) : formatDchip(vault!.entryFee);
   const displayShield = isSim ? String(simVault.shieldFee) : formatDchip(vault!.shieldFee);
-  const displayPot = isSim ? String(simVault.potBalance) : formatDchip(vault!.declaredSeedPot);
+  const rawPot = isSim ? String(simVault.potBalance) : formatDchip(vault!.declaredSeedPot);
+  const displayPot = !isSim && vault!.status === 0 && vault!.raidCount > 0 ? `${rawPot}+` : rawPot;
   const displayTotalCost = isSim
     ? String(simVault.entryFee + (useShield ? simVault.shieldFee : 0))
     : formatDchip(vault!.entryFee + (useShield ? vault!.shieldFee : 0n));
@@ -311,6 +263,20 @@ export function BreachBoard({
   const sectorTitle = isSim
     ? `SIM 0${simVault.id + 1} · ${simVault.codename}`
     : `${String(vault!.id + 1).padStart(2, "0")} · ${getVaultCodename(vault!.id, vault!.mode, vault!.status)}`;
+
+  const tacticalCue = isAudited
+    ? isSim
+      ? "Vault cracked · Truth map revealed"
+      : "KMS verified · Open KMS Proof for full audit"
+    : isPendingAudit
+      ? "Awaiting KMS truth-map verification"
+      : isExpired
+        ? "Heist window closed · Ready to settle"
+        : steps.length === 0
+          ? "Start on an outer edge → reach the Core Zone"
+          : steps.length < 4
+            ? `Path ${steps.length}/4 · Tap or drag adjacent tiles`
+            : "Path 4/4 locked · Ready to breach";
 
   const revealedCoreMask = isSim ? (simVault.cracked ? simVault.coreMask : 0) : vault!.revealedCore;
   const revealedRemainingMask = isSim
@@ -342,7 +308,6 @@ export function BreachBoard({
         fireTileVfx(tile, 0);
         return [tile];
       }
-      // Smooth 1-step backtrack when dragging back onto the previous plate
       if (prev.length >= 2 && prev[prev.length - 2] === tile) {
         sfx.stepUndo();
         return prev.slice(0, -1);
@@ -356,20 +321,42 @@ export function BreachBoard({
     });
   }
 
+  function handleBoardPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (dragActiveRef.current && canRaid) {
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const tileEl = target?.closest<HTMLElement>("[data-tile]");
+      if (tileEl?.dataset.tile !== undefined) {
+        const hoveredTile = Number(tileEl.dataset.tile);
+        if (!Number.isNaN(hoveredTile)) tryAppendTile(hoveredTile);
+      }
+      return;
+    }
+
+    if (shouldReduceMotion || e.pointerType !== "mouse") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    rawRotateY.set(nx * 3.5);
+    rawRotateX.set(-ny * 3.5);
+  }
+
   function handleTilePointerDown(tile: number) {
     if (!canRaid) return;
+    // Tapping the current end tile undoes it without arming drag mode (prevents mobile touch jitter re-selecting it).
+    if (steps.length > 0 && steps[steps.length - 1] === tile) {
+      sfx.stepUndo();
+      setSteps((prev) => prev.slice(0, -1));
+      return;
+    }
+
     dragActiveRef.current = true;
     setIsDragging(true);
 
     setSteps((prev) => {
-      if (prev.length > 0 && prev[prev.length - 1] === tile) {
-        sfx.stepUndo();
-        return prev.slice(0, -1);
-      }
       if (prev.length === 0) {
         if (!isPerimeterTile(tile)) {
           sfx.stepUndo();
-          toast.info("Start on an outer perimeter plate (0xF99F).");
+          toast.info("Start on an outer edge tile.");
           return prev;
         }
         fireTileVfx(tile, 0);
@@ -389,11 +376,8 @@ export function BreachBoard({
 
   function handleTilePointerEnter(tile: number) {
     if (!canRaid) return;
-    if (dragActiveRef.current) {
-      tryAppendTile(tile);
-    } else if (validNextTiles.has(tile)) {
-      sfx.hover();
-    }
+    if (dragActiveRef.current) tryAppendTile(tile);
+    else if (validNextTiles.has(tile)) sfx.hover();
   }
 
   function handleToggleShield() {
@@ -469,48 +453,17 @@ export function BreachBoard({
       const disarmedCoords = maskToTiles(result.intelTraps).map(tileCoord).join(", ");
       setDebriefBanner({
         title: `Deadfall Triggered on Step ${result.survivedSteps + 1} · ${disarmedCoords} Disarmed`,
-        sub: "Triggered traps are permanently disarmed. Route through them on your next raid.",
+        sub: "Triggered traps stay disarmed. Route through them safely on your next raid.",
         tone: "crimson",
       });
     } else {
       setDebriefBanner({
         title: `Extracted Clean · ${result.survivedSteps}/4 Clear Tiles Mapped`,
-        sub: "No traps hit. Adjust your path to sweep the remaining inner bay tiles.",
+        sub: "No traps hit. Sweep the remaining Core Zone tiles next.",
         tone: "neutral",
       });
     }
     setTimeout(() => setFreshRevealTiles([]), 1200);
-  }
-
-  async function handleClaimFaucet() {
-    if (!address || !publicClient || !contractsReady) return;
-    sfx.click();
-    setClaimingFaucet(true);
-    const toastId = toast.loading("Minting 500 encrypted dCHIP on Sepolia...");
-    try {
-      const hash = await writeContractAsync({
-        address: CHIP_ADDRESS,
-        abi: DEADFALL_CHIP_ABI,
-        functionName: "faucet",
-        chainId: SEPOLIA_CHAIN_ID,
-      });
-      await publicClient.waitForTransactionReceipt({ hash });
-      sfx.intelSafe();
-      refresh();
-      toast.success("Minted 500 confidential dCHIP. Ready to breach.", {
-        id: toastId,
-        action: {
-          label: "Etherscan",
-          onClick: () => window.open(etherscanTxUrl(hash), "_blank"),
-        },
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message.slice(0, 110) : "Faucet transaction failed.", {
-        id: toastId,
-      });
-    } finally {
-      setClaimingFaucet(false);
-    }
   }
 
   async function handleLiveSepoliaBreach() {
@@ -518,15 +471,14 @@ export function BreachBoard({
       onOpenWalletModal();
       return;
     }
-    if (!address || !publicClient || !pathCheck.valid || !contractsReady) return;
+    if (!address || !publicClient || !pathCheck.valid || !CONTRACTS_READY) return;
     sfx.breachLaunch();
     setLastTxHash(null);
 
     try {
-      if (!isOperator) {
+      if (!operator.isOperator) {
         const opToast = toast.loading("Authorizing Deadfall as ERC-7984 operator...");
-        const expiry = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
-        await setOperator.mutateAsync({ operator: DEADFALL_ADDRESS, until: expiry });
+        await operator.ensureOperator();
         toast.success("Operator authorized.", { id: opToast });
       }
 
@@ -569,9 +521,9 @@ export function BreachBoard({
       setBreachPhase(4);
       sfx.intelSafe();
       refresh();
-      await refetchRaids();
+      await onRefetchRaids();
       setSteps([]);
-      toast.success("Encrypted raid confirmed on Sepolia. Decrypt your intel on the right.", {
+      toast.success("Raid confirmed on Sepolia. Click Decrypt Intel to reveal your reached tiles.", {
         action: {
           label: "Etherscan",
           onClick: () => window.open(etherscanTxUrl(txHash), "_blank"),
@@ -622,8 +574,7 @@ export function BreachBoard({
 
       const safeList = maskToTiles(intelEntry.intelSafe);
       const trapList = maskToTiles(intelEntry.intelTraps);
-      const discovered = [...safeList, ...trapList];
-      setFreshRevealTiles(discovered);
+      setFreshRevealTiles([...safeList, ...trapList]);
       setTimeout(() => setFreshRevealTiles([]), 1500);
 
       if (intelEntry.won) {
@@ -661,7 +612,7 @@ export function BreachBoard({
         emitVfxBurst("safe", pt?.x, pt?.y);
         setDebriefBanner({
           title: `Intel Decrypted · ${safeList.length} Clear Tiles Mapped`,
-          sub: "Plotted onto your grid. Continue sweeping toward the inner core bay.",
+          sub: "Plotted onto your grid. Continue sweeping toward the Core Zone.",
           tone: "neutral",
         });
       }
@@ -707,17 +658,16 @@ export function BreachBoard({
   const svgPoints = steps
     .map((t) => `${tileCol(t) * 100 + 50},${tileRow(t) * 100 + 50}`)
     .join(" ");
-
-  // Restrained, mature path color: Chalk-Titanium by default, Signal Amber when Aegis Shield is armed
   const activeVectorColor = useShield ? "#E5A00D" : "#E8EEF7";
+  const needsInitialFaucet = !isSim && isConnected && !wrongChain && balanceHandle === ZERO_BYTES32;
 
   return (
     <>
       {/* =====================================================================
           CENTER HERO STAGE — MACHINED 4×4 TUNGSTEN VAULT DOOR
          ===================================================================== */}
-      <section className="relative flex flex-col items-center justify-between gap-2.5 py-0.5">
-        {/* Clean Single-Row Sector Header */}
+      <section className="relative flex flex-col items-center justify-between gap-2 py-0.5 lg:gap-2.5">
+        {/* Clean Single-Row Sector Header + Live Tactical Cue */}
         <div className="flex w-full max-w-[468px] flex-nowrap items-center justify-between gap-2 xl:max-w-[508px]">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -731,27 +681,17 @@ export function BreachBoard({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] tracking-wider text-[#7D8796]">
-              <span className="truncate">
-                {isSim
-                  ? "Local FHE parity engine"
-                  : vault!.mode === 0
-                    ? "On-chain Genesis RNG"
-                    : "Encrypted Architect vault"}
-              </span>
-              <span className="text-[#3C4554]">·</span>
-              <span
-                className={`shrink-0 font-semibold tabular-nums ${
-                  steps.length === 4
-                    ? useShield
-                      ? "text-[#E5A00D]"
-                      : "text-[#F1F4F8]"
-                    : "text-[#8B95A5]"
-                }`}
-              >
-                Path {steps.length}/4{steps.length === 4 ? " ready" : ""}
-              </span>
-            </div>
+            <p
+              className={`mt-0.5 truncate font-mono text-[10px] tracking-wider ${
+                steps.length === 4
+                  ? useShield
+                    ? "font-semibold text-[#E5A00D]"
+                    : "font-semibold text-[#F1F4F8]"
+                  : "text-[#8B95A5]"
+              }`}
+            >
+              {tacticalCue}
+            </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -766,18 +706,21 @@ export function BreachBoard({
                   Rules
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 p-3.5 font-mono text-[11px] leading-relaxed text-[#C4CDD8]">
+              <PopoverContent
+                align="end"
+                className="w-72 p-3.5 font-mono text-[11px] leading-relaxed text-[#C4CDD8]"
+              >
                 <p className="mb-1.5 font-display text-xs font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
-                  How to Breach
+                  How to Play
                 </p>
                 <p className="mb-1">
-                  1. Tap or drag 4 orthogonal tiles starting on the outer perimeter (0xF99F).
+                  1. Tap or drag 4 connected tiles starting on any outer edge plate.
                 </p>
                 <p className="mb-1">
-                  2. Reach the hidden Core inside the 2×2 center bay (B2–C3) to claim the pot.
+                  2. Reach the hidden Core inside the green 2×2 center zone to win the entire pot.
                 </p>
                 <p>
-                  3. Triggered traps disarm permanently; dying reveals only tiles you stepped on.
+                  3. Hit traps disarm permanently on-chain. Dying reveals only tiles you stepped on.
                 </p>
               </PopoverContent>
             </Popover>
@@ -814,7 +757,7 @@ export function BreachBoard({
           </div>
         </div>
 
-        {/* Winning Crack / Mission Debrief Strip */}
+        {/* Contextual Action / Debrief Strip (Crack Audit -> Pending Decrypt -> Debrief) */}
         <AnimatePresence mode="wait">
           {!isSim && vault!.status === 0 && winningDecryptedRaid ? (
             <motion.div
@@ -837,6 +780,32 @@ export function BreachBoard({
                 className="chamfer-sm inline-flex items-center gap-1 bg-[#22B573] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[#07090C] uppercase hover:bg-[#2BC781]"
               >
                 Finalize Audit
+              </button>
+            </motion.div>
+          ) : !isSim && pendingDecryptRaid ? (
+            <motion.div
+              key={`decrypt-${pendingDecryptRaid.raidId}`}
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              className="flex w-full max-w-[468px] items-center justify-between gap-3 rounded-[2px] bg-[#E5A00D]/12 px-3 py-1.5 shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset] xl:max-w-[508px]"
+            >
+              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-[#F5CA5C]">
+                <LockKey weight="bold" className="h-3.5 w-3.5 shrink-0 text-[#E5A00D]" />
+                Raid #{pendingDecryptRaid.raidId} confirmed · Sealed to your wallet
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDecryptRaid(pendingDecryptRaid)}
+                disabled={decryptingRaidId === pendingDecryptRaid.raidId}
+                className="chamfer-sm inline-flex shrink-0 items-center gap-1 bg-[#E5A00D] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[#07090C] uppercase hover:bg-[#F0B429] disabled:opacity-50"
+              >
+                {decryptingRaidId === pendingDecryptRaid.raidId ? (
+                  <SpinnerGap className="h-3 w-3 animate-spin" />
+                ) : (
+                  <LockKey weight="bold" className="h-3 w-3" />
+                )}
+                {decryptingRaidId === pendingDecryptRaid.raidId ? "Decrypting" : "Decrypt Intel"}
               </button>
             </motion.div>
           ) : debriefBanner ? (
@@ -870,38 +839,31 @@ export function BreachBoard({
         </AnimatePresence>
 
         {/* PHYSICAL 4×4 MILLED TUNGSTEN VAULT CHASSIS */}
-        <div
-          className="relative w-full max-w-[462px] xl:max-w-[504px]"
-          style={{ perspective: 1200 }}
-        >
-          {/* Precision 4-Corner Architectural Framing Marks */}
-          <span
-            className={`pointer-events-none absolute -top-1.5 -left-1.5 z-20 h-3.5 w-3.5 border-t border-l transition-colors duration-200 ${
-              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
-            }`}
-          />
-          <span
-            className={`pointer-events-none absolute -top-1.5 -right-1.5 z-20 h-3.5 w-3.5 border-t border-r transition-colors duration-200 ${
-              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
-            }`}
-          />
-          <span
-            className={`pointer-events-none absolute -bottom-1.5 -left-1.5 z-20 h-3.5 w-3.5 border-b border-l transition-colors duration-200 ${
-              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
-            }`}
-          />
-          <span
-            className={`pointer-events-none absolute -bottom-1.5 -right-1.5 z-20 h-3.5 w-3.5 border-b border-r transition-colors duration-200 ${
-              useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
-            }`}
-          />
+        <div className="relative w-full max-w-[462px] xl:max-w-[504px]" style={{ perspective: 1200 }}>
+          {/* 4-Corner Architectural Framing Marks */}
+          {[
+            "-top-1.5 -left-1.5 border-t border-l",
+            "-top-1.5 -right-1.5 border-t border-r",
+            "-bottom-1.5 -left-1.5 border-b border-l",
+            "-bottom-1.5 -right-1.5 border-b border-r",
+          ].map((pos) => (
+            <span
+              key={pos}
+              className={`pointer-events-none absolute z-20 h-3.5 w-3.5 transition-colors duration-200 ${pos} ${
+                useShield ? "border-[#E5A00D]" : "border-[#F1F4F8]/35"
+              }`}
+            />
+          ))}
 
           <motion.div
             ref={boardRef}
             onPointerMove={handleBoardPointerMove}
-            onPointerLeave={handleBoardPointerLeave}
+            onPointerLeave={() => {
+              rawRotateX.set(0);
+              rawRotateY.set(0);
+            }}
             style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
-            className={`chamfer-md relative aspect-square w-full select-none p-3 transition-[box-shadow,background-color] duration-200 ${
+            className={`chamfer-md relative aspect-square w-full select-none p-2.5 transition-[box-shadow,background-color] duration-200 sm:p-3 ${
               shakeBoard ? "animate-trap-shake" : ""
             } ${isDragging ? "cursor-grabbing" : ""} ${
               useShield
@@ -911,10 +873,10 @@ export function BreachBoard({
                   : "bg-[#0A0D13]/96 shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset,0_32px_90px_-18px_rgba(0,0,0,0.98)]"
             }`}
           >
-            {/* Recessed 2x2 Core Containment Bay (center 0x0660 badge is mathematically collision-free with all orthogonal paths) */}
+            {/* Recessed 2x2 Core Containment Zone */}
             <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-[#22B573]/38 bg-[#22B573]/[0.018]">
-              <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[2px] bg-[#07090C]/95 px-1.5 py-0.5 font-mono text-[8px] font-semibold tracking-[0.14em] text-[#22B573]/85 uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.34)_inset] sm:px-2 sm:tracking-[0.16em]">
-                <span className="hidden sm:inline">Core · </span>0x0660
+              <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[2px] bg-[#07090C]/95 px-1.5 py-0.5 font-mono text-[7.5px] font-semibold tracking-[0.14em] text-[#22B573]/88 uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.34)_inset] sm:px-2 sm:text-[8px]">
+                Core Zone
               </span>
             </div>
 
@@ -922,7 +884,7 @@ export function BreachBoard({
             {steps.length > 0 && (
               <svg
                 viewBox="0 0 400 400"
-                className="pointer-events-none absolute inset-3 z-20 h-[calc(100%-24px)] w-[calc(100%-24px)]"
+                className="pointer-events-none absolute inset-2.5 z-20 h-[calc(100%-20px)] w-[calc(100%-20px)] sm:inset-3 sm:h-[calc(100%-24px)] sm:w-[calc(100%-24px)]"
               >
                 {steps.length > 1 && (
                   <>
@@ -1013,7 +975,7 @@ export function BreachBoard({
               </AnimatePresence>
             </div>
 
-            {/* 16 Machined Tungsten Vault Plates (touch-none enables smooth mobile finger tracing) */}
+            {/* 16 Machined Tungsten Vault Plates */}
             <div className="relative grid h-full w-full touch-none grid-cols-4 grid-rows-4 gap-2">
               {Array.from({ length: 16 }, (_, tile) => {
                 const isInPath = steps.includes(tile);
@@ -1039,10 +1001,7 @@ export function BreachBoard({
                 } else if (auditArmedTrap) {
                   plateCls =
                     "bg-gradient-to-b from-[#E04646]/22 to-[#210D10] shadow-[0_0_0_1.5px_rgba(224,70,70,0.8)_inset]";
-                } else if (auditDisarmedTrap) {
-                  plateCls =
-                    "bg-gradient-to-b from-[#E5A00D]/16 to-[#1A1409] shadow-[0_0_0_1px_rgba(229,160,13,0.52)_inset]";
-                } else if (intelTrap) {
+                } else if (auditDisarmedTrap || intelTrap) {
                   plateCls =
                     "bg-gradient-to-b from-[#E5A00D]/16 to-[#1A1409] shadow-[0_0_0_1px_rgba(229,160,13,0.52)_inset]";
                 } else if (intelSafe) {
@@ -1061,9 +1020,7 @@ export function BreachBoard({
                     : "bg-gradient-to-b from-[#F1F4F8]/14 to-[#141A24] shadow-[0_0_0_1.5px_rgba(241,244,248,0.75)_inset]";
                 }
 
-                if (isPlaybackHit) {
-                  plateCls += " ring-2 ring-[#F1F4F8]/80";
-                }
+                if (isPlaybackHit) plateCls += " ring-2 ring-[#F1F4F8]/80";
 
                 return (
                   <motion.button
@@ -1088,7 +1045,6 @@ export function BreachBoard({
                       canRaid ? "cursor-pointer active:scale-[0.95]" : "cursor-default"
                     }`}
                   >
-                    {/* Crisp Stenciled Coordinate */}
                     <span
                       className={`absolute top-1.5 left-2 font-mono text-[10px] font-semibold ${
                         isInPath
@@ -1103,12 +1059,10 @@ export function BreachBoard({
                       {tileCoord(tile)}
                     </span>
 
-                    {/* Quiet entry indicator notch on perimeter when idle */}
                     {perimeter && steps.length === 0 && canRaid && !intelTrap && !intelSafe && (
                       <span className="absolute top-2 right-2 h-1 w-1 rounded-full bg-[#F1F4F8]/30" />
                     )}
 
-                    {/* Center Bespoke Tactical Emblem */}
                     {isInPath ? null : auditCore ? (
                       <div className="flex flex-col items-center text-[#22B573]">
                         <VaultCoreIcon className="h-7 w-7 drop-shadow-[0_0_10px_rgba(34,181,115,0.55)]" />
@@ -1142,7 +1096,6 @@ export function BreachBoard({
                         Clear
                       </span>
                     ) : (
-                      /* Machined tungsten center rivet (quiet, high-craft hardware feel) */
                       <span
                         className={`h-1.5 w-1.5 rotate-45 ${
                           inner
@@ -1230,13 +1183,13 @@ export function BreachBoard({
           </motion.div>
         </div>
 
-        {/* Clean Restrained Legend */}
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 font-mono text-[10px] text-[#7D8796]">
+        {/* Context-Aware Single-Row Legend (Armed Deadfall only appears on audited boards) */}
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10px] text-[#7D8796]">
           <span className="inline-flex items-center gap-1.5">
             <span
               className={`h-2 w-2 rotate-45 ${useShield ? "bg-[#E5A00D]" : "bg-[#E8EEF7]"}`}
             />
-            {useShield ? "Shielded Path" : "Raid Path (1–4)"}
+            {useShield ? "Shielded Path" : "Path (1–4)"}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 bg-[#22B573]" />
@@ -1244,22 +1197,23 @@ export function BreachBoard({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 bg-[#E5A00D]" />
-            Disarmed Trap
+            Disarmed
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 bg-[#E04646]" />
-            Armed Deadfall
-          </span>
+          {isAudited && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 bg-[#E04646]" />
+              Armed Trap
+            </span>
+          )}
         </div>
       </section>
 
       {/* =====================================================================
-          RIGHT WING — DE-BOXED TACTICAL LOADOUT & LIVE CIPHERTEXT TELEMETRY
+          RIGHT WING — TACTICAL LOADOUT & ENCRYPTED INTEL
          ===================================================================== */}
       <aside className="flex flex-col gap-2.5 lg:h-[calc(100dvh-84px)] lg:max-h-[780px]">
-        {/* Primary Tactical Loadout Panel */}
-        <div className="chamfer-md bg-[#0C1017]/94 p-3.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
-          {/* Bounty Header */}
+        <div className="chamfer-md bg-[#0C1017]/94 p-3 sm:p-3.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
+          {/* Bounty & Entry */}
           <div className="flex items-start justify-between">
             <div>
               <div className="font-mono text-[9px] font-semibold tracking-[0.16em] text-[#7D8796] uppercase">
@@ -1267,7 +1221,7 @@ export function BreachBoard({
               </div>
               <div className="mt-1 flex items-center gap-1.5 font-display tabular-nums">
                 <DchipIcon className="h-5 w-5 text-[#E5A00D]" />
-                <span className="text-[28px] leading-none font-bold tracking-tight text-[#F1F4F8]">
+                <span className="text-[26px] leading-none font-bold tracking-tight text-[#F1F4F8] sm:text-[28px]">
                   {displayPot}
                 </span>
                 <span className="font-mono text-[11px] font-semibold text-[#E5A00D]">dCHIP</span>
@@ -1280,7 +1234,7 @@ export function BreachBoard({
           </div>
 
           {/* 4-Step Path Sequence */}
-          <div className="mt-3 border-t border-white/[0.08] pt-2.5">
+          <div className="mt-2.5 border-t border-white/[0.08] pt-2.5">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="font-display text-[11px] font-bold tracking-[0.14em] text-[#D5DDE8] uppercase">
                 Breach Path
@@ -1340,64 +1294,54 @@ export function BreachBoard({
             </div>
           </div>
 
-          {/* Physical Aegis Shield Arming Latch */}
+          {/* Single-Row Tactile Aegis Shield Switch */}
           <button
             type="button"
             disabled={!canRaid}
             onClick={handleToggleShield}
-            className={`relative mt-2.5 flex w-full overflow-hidden rounded-[2px] text-left transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.985] disabled:opacity-45 ${
+            aria-pressed={useShield}
+            className={`mt-2.5 flex w-full items-center justify-between gap-2.5 rounded-[2px] px-3 py-2 text-left transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.985] disabled:opacity-45 ${
               useShield
                 ? "bg-[#161209] shadow-[0_0_0_1px_rgba(229,160,13,0.68)_inset]"
                 : "bg-[#080B10] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] hover:bg-[#101520]"
             }`}
           >
-            <span
-              className={`w-1 shrink-0 transition-colors duration-150 ${
-                useShield ? "bg-[#E5A00D]" : "bg-[#28303F]"
-              }`}
-            />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <div
-                className={`flex items-center justify-between gap-2 px-3 py-1 font-mono text-[9px] font-semibold tracking-[0.12em] uppercase ${
-                  useShield
-                    ? "hazard-bar bg-[#E5A00D]/12 text-[#E5A00D]"
-                    : "bg-white/[0.015] text-[#6D7788]"
+            <div className="flex min-w-0 items-center gap-2.5">
+              <AegisShieldIcon
+                armed={useShield}
+                className={`h-5 w-5 shrink-0 ${useShield ? "text-[#E5A00D]" : "text-[#6D7788]"}`}
+              />
+              <div className="min-w-0">
+                <div className="font-display text-xs font-bold tracking-[0.1em] text-[#F1F4F8] uppercase">
+                  Aegis Shield
+                </div>
+                <div className="truncate font-mono text-[10px] text-[#7D8796]">
+                  Absorbs &amp; disarms 1 trap
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <span
+                className={`font-mono text-xs font-bold tabular-nums ${
+                  useShield ? "text-[#E5A00D]" : "text-[#7D8796]"
                 }`}
               >
-                <span className="truncate whitespace-nowrap">Encrypted Perk</span>
-                <span className="shrink-0 whitespace-nowrap">
-                  {useShield ? "● Armed" : "○ Standby"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 px-3 py-2">
-                <div className="flex items-center gap-2.5">
-                  <AegisShieldIcon
-                    armed={useShield}
-                    className={`h-5 w-5 shrink-0 ${
-                      useShield ? "text-[#E5A00D]" : "text-[#6D7788]"
-                    }`}
-                  />
-                  <div>
-                    <div className="font-display text-xs font-bold tracking-[0.1em] text-[#F1F4F8] uppercase">
-                      Aegis Shield
-                    </div>
-                    <div className="font-mono text-[10px] text-[#7D8796]">
-                      Absorbs 1 Deadfall and disarms it
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
-                    useShield ? "text-[#E5A00D]" : "text-[#7D8796]"
-                  }`}
-                >
-                  +{displayShield}
-                </span>
-              </div>
+                +{displayShield}
+              </span>
+              <span
+                className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider uppercase ${
+                  useShield
+                    ? "bg-[#E5A00D] text-[#07090C]"
+                    : "bg-white/[0.06] text-[#6D7788]"
+                }`}
+              >
+                {useShield ? "On" : "Off"}
+              </span>
             </div>
           </button>
 
-          {/* Total Cost + Unified Authoritative Signal Amber Primary Trigger */}
+          {/* Total Cost + Primary Trigger */}
           <div className="mt-2.5 flex items-center justify-between font-mono text-[11px] tabular-nums">
             <span className="text-[#7D8796]">Total Stake</span>
             <span className="font-display text-sm font-bold text-[#F1F4F8]">
@@ -1420,7 +1364,7 @@ export function BreachBoard({
                   : "Execute Sim Breach"}
             </button>
           ) : !isConnected ? (
-            <div className="mt-2 flex flex-col gap-1.5">
+            <div className="mt-2 flex flex-col gap-1">
               <button
                 type="button"
                 onClick={() => {
@@ -1439,21 +1383,18 @@ export function BreachBoard({
                 }}
                 className="flex h-8 w-full items-center justify-center rounded-[2px] font-mono text-[10px] font-medium tracking-[0.1em] text-[#8B95A5] uppercase transition-colors hover:bg-white/[0.04] hover:text-[#F1F4F8]"
               >
-                Or practice zero-gas in Sim Range →
+                Or play zero-gas in Sim Range →
               </button>
             </div>
-          ) : balanceHandle ===
-              "0x0000000000000000000000000000000000000000000000000000000000000000" &&
-            !wrongChain &&
-            canRaid ? (
+          ) : needsInitialFaucet && canRaid ? (
             <button
               type="button"
-              onClick={handleClaimFaucet}
+              onClick={() => void claimFaucet()}
               disabled={claimingFaucet}
               className="chamfer-sm mt-2 flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:opacity-45"
             >
               {claimingFaucet && <SpinnerGap className="h-4 w-4 animate-spin" />}
-              {claimingFaucet ? "Minting 500 dCHIP..." : "Step 1 · Claim 500 Free dCHIP"}
+              {claimingFaucet ? "Minting 500 dCHIP..." : "Claim 500 Free dCHIP"}
             </button>
           ) : (
             <button
@@ -1462,14 +1403,14 @@ export function BreachBoard({
               disabled={
                 !canRaid ||
                 wrongChain ||
-                !contractsReady ||
+                !CONTRACTS_READY ||
                 !pathCheck.valid ||
                 breachPhase > 0 ||
-                setOperator.isPending
+                operator.isPending
               }
               className="chamfer-sm mt-2 flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {(breachPhase > 0 || setOperator.isPending) && (
+              {(breachPhase > 0 || operator.isPending) && (
                 <SpinnerGap className="h-4 w-4 animate-spin" />
               )}
               {wrongChain
@@ -1480,14 +1421,14 @@ export function BreachBoard({
                     : "Vault Closed"
                   : !pathCheck.valid
                     ? pathCheck.reason
-                    : !isOperator
+                    : !operator.isOperator
                       ? "Authorize & Breach"
                       : "Initiate Breach"}
             </button>
           )}
         </div>
 
-        {/* Bottom Right Panel: Combat Log OR Live Encrypted State Telemetry */}
+        {/* Bottom Right Panel: Raid Log OR Live Ciphertext Preview */}
         <div className="chamfer-md flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0C1017]/94 p-3.5 shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]">
           <div className="mb-2 flex items-center justify-between border-b border-white/[0.07] pb-1.5">
             <span className="font-display text-xs font-bold tracking-[0.14em] text-[#D5DDE8] uppercase">
@@ -1510,20 +1451,14 @@ export function BreachBoard({
             simVault.raids.length === 0 ? (
               <div className="flex flex-1 flex-col justify-between gap-2 font-mono text-[11px] text-[#8B95A5]">
                 <p className="leading-relaxed">
-                  Plot any 4-step path from the outer ring into the 2×2 center bay and run a breach
-                  to test mutating Deadfalls and Aegis deflections locally.
+                  Plot 4 connected tiles from the outer ring into the green Core Zone to test
+                  mutating Deadfalls and Aegis deflections locally.
                 </p>
-                <div className="space-y-1.5 border-t border-white/[0.07] pt-2 text-[10px]">
-                  <div className="flex justify-between">
-                    <span className="text-[#6D7788]">Hidden traps armed</span>
-                    <span className="font-semibold text-[#E04646]">
-                      {maskToTiles(simVault.trapMask).length} armed
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#6D7788]">Rules parity</span>
-                    <span className="text-[#D5DDE8]">Deadfall.sol</span>
-                  </div>
+                <div className="flex justify-between border-t border-white/[0.07] pt-2 text-[10px]">
+                  <span className="text-[#6D7788]">Hidden traps armed</span>
+                  <span className="font-semibold text-[#E04646]">
+                    {maskToTiles(simVault.trapMask).length} armed
+                  </span>
                 </div>
               </div>
             ) : (
@@ -1621,8 +1556,7 @@ export function BreachBoard({
               })}
             </div>
           ) : (
-            /* Clean Hairline Ciphertext Telemetry (zero nested card-inside-card clutter) */
-            <div className="flex flex-1 flex-col justify-between gap-2 font-mono text-[10px]">
+            <div className="flex flex-1 flex-col justify-between gap-2.5 font-mono text-[10px]">
               <div className="divide-y divide-white/[0.06]">
                 <div className="flex items-center justify-between py-1.5">
                   <span className="text-[#6D7788]">trapMask</span>
@@ -1635,18 +1569,6 @@ export function BreachBoard({
                   <span className="text-[#D5DDE8] tabular-nums">
                     {vaultHandles ? shortHex(vaultHandles.coreMask, 8, 6) : "0x..."}
                   </span>
-                </div>
-              </div>
-
-              <div className="border-t border-white/[0.06] pt-2">
-                <div className="mb-1.5 flex items-center justify-between text-[9px]">
-                  <span className="font-semibold tracking-wider text-[#8B95A5] uppercase">
-                    Raid HCU Budget
-                  </span>
-                  <span className="text-[#D5DDE8] tabular-nums">6.64M / 20M (33%)</span>
-                </div>
-                <div className="h-1 w-full bg-white/[0.07]">
-                  <div className="h-full w-[33%] bg-[#E5A00D]" />
                 </div>
               </div>
 

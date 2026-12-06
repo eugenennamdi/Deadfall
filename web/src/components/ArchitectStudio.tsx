@@ -2,27 +2,29 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
+import { parseEventLogs } from "viem";
 import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
-import {
-  useConfidentialIsOperator,
-  useConfidentialSetOperator,
-  useEncrypt,
-} from "@zama-fhe/react-sdk";
+import { useEncrypt } from "@zama-fhe/react-sdk";
 import { toast } from "sonner";
 import { LockKey, SpinnerGap } from "@phosphor-icons/react";
 import {
-  CHIP_ADDRESS,
+  CONTRACTS_READY,
   DEADFALL_ABI,
   DEADFALL_ADDRESS,
-  DEADFALL_CHIP_ABI,
+  MAX_UINT64,
   SEPOLIA_CHAIN_ID,
+  ZERO_BYTES32,
   etherscanTxUrl,
-  isConfiguredAddress,
+  formatDchip,
   parseDchip,
 } from "@/lib/contracts";
 import { isInnerTile, tileCoord, tileToBit } from "@/lib/grid";
 import { sfx } from "@/lib/sfx";
-import { useRefreshDeadfall } from "@/hooks/useDeadfallData";
+import {
+  useDeadfallFaucet,
+  useDeadfallOperator,
+  useRefreshDeadfall,
+} from "@/hooks/useDeadfallData";
 import { DeadfallTrapIcon, VaultCoreIcon } from "@/components/BrandAssets";
 
 interface ArchitectStudioProps {
@@ -49,6 +51,8 @@ export function ArchitectStudio({
   const { writeContractAsync } = useWriteContract();
   const encrypt = useEncrypt();
   const refresh = useRefreshDeadfall();
+  const { claimFaucet, minting: claimingFaucet } = useDeadfallFaucet();
+  const operator = useDeadfallOperator();
 
   const [mode, setMode] = useState<"architect" | "genesis">("architect");
   const [brush, setBrush] = useState<"core" | "trap">("trap");
@@ -58,62 +62,18 @@ export function ArchitectStudio({
   const [seedPotStr, setSeedPotStr] = useState("100");
   const [durationSec, setDurationSec] = useState<number>(7 * 86400);
   const [submitting, setSubmitting] = useState(false);
-  const [claimingFaucet, setClaimingFaucet] = useState(false);
 
-  const contractsReady = isConfiguredAddress(CHIP_ADDRESS) && isConfiguredAddress(DEADFALL_ADDRESS);
   const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
-
-  const needsInitialFaucet =
-    isConnected &&
-    !wrongChain &&
-    balanceHandle === "0x0000000000000000000000000000000000000000000000000000000000000000";
-
-  async function handleClaimFaucet() {
-    if (!address || !publicClient || !contractsReady) return;
-    sfx.click();
-    setClaimingFaucet(true);
-    const toastId = toast.loading("Minting 500 encrypted dCHIP on Sepolia...");
-    try {
-      const hash = await writeContractAsync({
-        address: CHIP_ADDRESS,
-        abi: DEADFALL_CHIP_ABI,
-        functionName: "faucet",
-        chainId: SEPOLIA_CHAIN_ID,
-      });
-      await publicClient.waitForTransactionReceipt({ hash });
-      sfx.intelSafe();
-      refresh();
-      toast.success("Minted 500 confidential dCHIP.", { id: toastId });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message.slice(0, 110) : "Faucet transaction failed.", {
-        id: toastId,
-      });
-    } finally {
-      setClaimingFaucet(false);
-    }
-  }
-
-  const { data: isOperator, refetch: refetchOperator } = useConfidentialIsOperator(
-    {
-      address: contractsReady ? CHIP_ADDRESS : undefined,
-      spender: contractsReady ? DEADFALL_ADDRESS : undefined,
-      holder: address,
-    },
-    { enabled: Boolean(isConnected && !wrongChain && contractsReady && address) },
-  );
-
-  const setOperator = useConfidentialSetOperator(CHIP_ADDRESS, {
-    onSuccess: () => {
-      void refetchOperator();
-    },
-  });
+  const needsInitialFaucet = isConnected && !wrongChain && balanceHandle === ZERO_BYTES32;
+  const parsedEntryFee = parseDchip(entryFeeStr);
+  const shieldPreview = parsedEntryFee > 0n ? formatDchip(parsedEntryFee / 2n) : "0";
 
   function handleTileClick(tile: number) {
     if (mode !== "architect") return;
     if (brush === "core") {
       if (!isInnerTile(tile)) {
         sfx.stepUndo();
-        toast.info("Place the Core inside the 2×2 center bay (B2, C2, B3, C3).");
+        toast.info("Place the Core inside the green 2×2 center zone (B2, C2, B3, C3).");
         return;
       }
       sfx.intelSafe();
@@ -142,11 +102,15 @@ export function ArchitectStudio({
   }
 
   async function handleDeployVault() {
-    if (!address || !publicClient || !contractsReady) return;
+    if (!address || !publicClient || !CONTRACTS_READY) return;
     const entryFee = parseDchip(entryFeeStr);
     const seedPot = parseDchip(seedPotStr);
     if (entryFee <= 0n || seedPot <= 0n) {
-      toast.error("Entry fee and seed pot must be greater than 0 dCHIP.");
+      toast.error("Entry fee and seed pot must be positive dCHIP amounts.");
+      return;
+    }
+    if (entryFee > MAX_UINT64 / 2n) {
+      toast.error("Entry fee exceeds uint64 protocol limit.");
       return;
     }
 
@@ -159,10 +123,9 @@ export function ArchitectStudio({
     );
 
     try {
-      if (!isOperator) {
+      if (!operator.isOperator) {
         toast.loading("Authorizing Deadfall as ERC-7984 operator...", { id: toastId });
-        const expiry = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
-        await setOperator.mutateAsync({ operator: DEADFALL_ADDRESS, until: expiry });
+        await operator.ensureOperator();
       }
 
       let hash: `0x${string}`;
@@ -218,18 +181,26 @@ export function ArchitectStudio({
       }
 
       toast.loading("Waiting for Sepolia confirmation...", { id: toastId });
-      await publicClient.waitForTransactionReceipt({ hash });
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
 
-      const total = (await publicClient.readContract({
-        address: DEADFALL_ADDRESS,
+      const createdLogs = parseEventLogs({
         abi: DEADFALL_ABI,
-        functionName: "vaultCount",
-      })) as bigint;
+        eventName: "VaultCreated",
+        logs: receipt.logs,
+      });
+      let createdId = createdLogs[0] ? Number(createdLogs[0].args.vaultId) : undefined;
+      if (createdId === undefined) {
+        const total = await publicClient.readContract({
+          address: DEADFALL_ADDRESS,
+          abi: DEADFALL_ABI,
+          functionName: "vaultCount",
+        });
+        createdId = total > 0n ? Number(total - 1n) : undefined;
+      }
 
       sfx.coreVictory();
       refresh();
-      const createdId = total > 0n ? Number(total - 1n) : undefined;
-      toast.success(`Vault #${createdId ?? ""} deployed on Sepolia.`, {
+      toast.success(`Vault #${createdId !== undefined ? createdId + 1 : ""} deployed on Sepolia.`, {
         id: toastId,
         action: {
           label: "Etherscan",
@@ -254,17 +225,17 @@ export function ArchitectStudio({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
             <div>
               <h1 className="font-display text-lg font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
-                Architect Studio
+                Create Vault
               </h1>
               <p className="mt-0.5 font-mono text-[10px] text-[#7D8796]">
-                Encrypt a custom 4×4 board or deploy a blind on-chain Genesis RNG vault
+                Encrypt a custom 4×4 board or spawn a blind on-chain RNG vault
               </p>
             </div>
 
             <div className="flex items-center rounded-[2px] bg-[#07090C] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
               {(
                 [
-                  { id: "architect", label: "Architect" },
+                  { id: "architect", label: "Custom Board" },
                   { id: "genesis", label: "Genesis RNG" },
                 ] as const
               ).map((m) => {
@@ -343,7 +314,7 @@ export function ArchitectStudio({
               </div>
             ) : (
               <div className="rounded-[2px] bg-[#121721] px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
-                <code className="text-[#E5A00D]">FHE.randEuint8()</code> places 1 inner Core and up
+                <code className="text-[#E5A00D]">FHE.randEuint8()</code> places 1 hidden Core and up
                 to 5 traps blindly on-chain. No human knows the layout until cracked or expired.
               </div>
             )}
@@ -425,7 +396,7 @@ export function ArchitectStudio({
         <div className="flex h-full flex-col justify-between gap-5">
           <div className="flex flex-col gap-4">
             <h2 className="border-b border-white/[0.08] pb-3.5 font-display text-sm font-bold tracking-[0.14em] text-[#F1F4F8] uppercase">
-              Vault Economics &amp; Rules
+              Vault Stakes &amp; Rules
             </h2>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -440,7 +411,7 @@ export function ArchitectStudio({
                   className="h-10 rounded-[2px] bg-[#080B10] px-3 font-mono text-sm font-bold text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset] tabular-nums"
                 />
                 <span className="font-mono text-[10px] text-[#6D7788]">
-                  Aegis Shield auto-set to +{Number(entryFeeStr || 0) / 2} dCHIP
+                  Aegis Shield auto-set to +{shieldPreview} dCHIP
                 </span>
               </label>
 
@@ -455,15 +426,13 @@ export function ArchitectStudio({
                   className="h-10 rounded-[2px] bg-[#080B10] px-3 font-mono text-sm font-bold text-[#E5A00D] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset] tabular-nums"
                 />
                 <span className="font-mono text-[10px] text-[#6D7788]">
-                  Defend until expiry to reclaim pot and raid fees
+                  Survive until expiry to reclaim pot + raid fees
                 </span>
               </label>
             </div>
 
             <div>
-              <span className="mb-2 block font-mono text-[11px] text-[#8B95A5]">
-                Heist Window
-              </span>
+              <span className="mb-2 block font-mono text-[11px] text-[#8B95A5]">Heist Window</span>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {DURATION_PRESETS.map((preset) => (
                   <button
@@ -488,11 +457,11 @@ export function ArchitectStudio({
             <div className="space-y-1.5 border-t border-white/[0.08] pt-3.5 font-mono text-[11px] text-[#8B95A5]">
               <div className="flex items-center gap-1.5 font-semibold text-[#D5DDE8]">
                 <LockKey weight="fill" className="h-3.5 w-3.5 text-[#E5A00D]" />
-                On-Chain Protocol Invariants
+                On-Chain Protocol Guarantees
               </div>
-              <p>· Core is validated inside 0x0660; invalid cores fall back to FHE RNG.</p>
-              <p>· Non-1-hot trap inputs are branchlessly zeroed; core overlap is stripped.</p>
-              <p>· Board handles remain strictly allowThis until cracked or expired.</p>
+              <p>· Core is verified inside the green 2×2 center zone; invalid cores use FHE RNG.</p>
+              <p>· Overlapping traps are automatically stripped so every vault stays solvable.</p>
+              <p>· Board handles stay locked (contract-only) until cracked or expired.</p>
             </div>
           </div>
 
@@ -503,12 +472,12 @@ export function ArchitectStudio({
                 sfx.click();
                 onOpenWalletModal();
               } else if (needsInitialFaucet) {
-                void handleClaimFaucet();
+                void claimFaucet();
               } else {
                 void handleDeployVault();
               }
             }}
-            disabled={isConnected && (wrongChain || !contractsReady || submitting || claimingFaucet)}
+            disabled={isConnected && (wrongChain || !CONTRACTS_READY || submitting || claimingFaucet)}
             className="chamfer-sm flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:opacity-40"
           >
             {(submitting || claimingFaucet) && <SpinnerGap className="h-4 w-4 animate-spin" />}
@@ -519,7 +488,7 @@ export function ArchitectStudio({
                 : needsInitialFaucet
                   ? claimingFaucet
                     ? "Minting 500 dCHIP..."
-                    : "Step 1 · Claim 500 Free dCHIP"
+                    : "Claim 500 Free dCHIP"
                   : mode === "genesis"
                     ? "Deploy Genesis Vault"
                     : "Encrypt & Deploy Vault"}

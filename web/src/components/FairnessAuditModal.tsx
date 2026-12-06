@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
 import { useDecryptPublicValues } from "@zama-fhe/react-sdk";
 import type { Hex } from "viem";
 import { toast } from "sonner";
@@ -28,7 +28,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 
 interface FairnessAuditModalProps {
   open: boolean;
@@ -45,6 +44,8 @@ export function FairnessAuditModal({
   handles,
   winningRaid,
 }: FairnessAuditModalProps) {
+  const { isConnected } = useAccount();
+  const chainId = useChainId();
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
   const decryptPublic = useDecryptPublicValues();
@@ -53,6 +54,9 @@ export function FairnessAuditModal({
   const [busy, setBusy] = useState(false);
 
   if (!vault) return null;
+
+  const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
+  const canWrite = isConnected && !wrongChain;
 
   const isAudited = vault.status === 3;
   const isPendingAudit = vault.status === 1 || vault.status === 2;
@@ -304,16 +308,19 @@ export function FairnessAuditModal({
                     : "Submit the KMS public decryption proof of raid.won to call finalizeCrack."}
                 </p>
                 {needsFinalizeCrack && (
-                  <Button
-                    variant="emerald"
-                    size="md"
+                  <button
+                    type="button"
                     onClick={handleFinalizeCrack}
-                    disabled={busy}
-                    className="mt-3 w-full"
+                    disabled={!canWrite || busy}
+                    className="chamfer-sm mt-3 inline-flex h-9 w-full items-center justify-center gap-2 bg-[#22B573] px-4 font-display text-[11px] font-bold tracking-[0.12em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#2BC781] active:scale-[0.97] disabled:opacity-40"
                   >
                     {busy && <SpinnerGap className="h-3.5 w-3.5 animate-spin" />}
-                    Finalize Crack
-                  </Button>
+                    {!isConnected
+                      ? "Connect Wallet"
+                      : wrongChain
+                        ? "Switch to Sepolia"
+                        : "Finalize Crack"}
+                  </button>
                 )}
               </div>
 
@@ -332,16 +339,19 @@ export function FairnessAuditModal({
                   Public-decrypt [initialTrapMask, trapMask, coreMask] via Zama KMS and record
                   proven cleartexts on-chain.
                 </p>
-                <Button
-                  variant="primary"
-                  size="md"
+                <button
+                  type="button"
                   onClick={handleVerifyBoardAudit}
-                  disabled={!isPendingAudit || busy}
-                  className="mt-3 w-full"
+                  disabled={!isPendingAudit || !canWrite || busy}
+                  className="chamfer-sm mt-3 inline-flex h-9 w-full items-center justify-center gap-2 bg-[#E5A00D] px-4 font-display text-[11px] font-bold tracking-[0.12em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#F0B429] active:scale-[0.97] disabled:opacity-40"
                 >
                   {busy && <SpinnerGap className="h-3.5 w-3.5 animate-spin" />}
-                  Verify Board On-Chain
-                </Button>
+                  {!isConnected
+                    ? "Connect Wallet"
+                    : wrongChain
+                      ? "Switch to Sepolia"
+                      : "Verify Board On-Chain"}
+                </button>
               </div>
             </div>
           )}

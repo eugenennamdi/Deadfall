@@ -61,8 +61,8 @@ export function DeadfallTerminal() {
   );
 
   const { data: vaultHandles } = useVaultHandles(selectedVault ? selectedVault.id : null);
-  const { data: myRaids = [] } = useMyVaultRaids(
-    selectedVault ? selectedVault.id : null,
+  const { data: myRaids = [], refetch: refetchRaids } = useMyVaultRaids(
+    playMode === "sepolia" && selectedVault ? selectedVault.id : null,
     address,
   );
   const { data: balanceHandle } = useChipBalanceHandle(address);
@@ -170,10 +170,6 @@ export function DeadfallTerminal() {
                     setActiveTab("breach");
                   }}
                   onSelectSimVault={(id) => setSelectedSimId(id)}
-                  onOpenArchitect={() => {
-                    setPlayMode("sepolia");
-                    setActiveTab("architect");
-                  }}
                   onResetSim={handleResetSim}
                 />
 
@@ -181,6 +177,8 @@ export function DeadfallTerminal() {
                   playMode={playMode}
                   vault={selectedVault}
                   vaultHandles={vaultHandles}
+                  myRaids={myRaids}
+                  onRefetchRaids={refetchRaids}
                   balanceHandle={balanceHandle}
                   simVault={selectedSimVault}
                   onExecuteSimRaid={handleExecuteSimRaid}

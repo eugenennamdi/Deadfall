@@ -33,7 +33,6 @@ import {
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
 import { DeadfallMark, EthereumIcon } from "@/components/BrandAssets";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -246,14 +245,14 @@ export function WalletControl({
 
   if (wrongChain) {
     return (
-      <Button
-        variant="crimson"
-        size="sm"
+      <button
+        type="button"
         onClick={() => {
           sfx.click();
           switchChain({ chainId: SEPOLIA_CHAIN_ID });
         }}
         disabled={isSwitching}
+        className="chamfer-sm inline-flex h-8 items-center gap-1.5 bg-[#E04646]/15 px-3 font-display text-[11px] font-bold tracking-[0.12em] text-[#F27A7A] uppercase shadow-[0_0_0_1px_rgba(224,70,70,0.45)_inset] transition-[transform,background-color] duration-150 hover:bg-[#E04646]/25 active:scale-[0.97] disabled:opacity-40"
       >
         {isSwitching ? (
           <SpinnerGap className="h-3.5 w-3.5 animate-spin" />
@@ -261,7 +260,7 @@ export function WalletControl({
           <WarningCircle weight="fill" className="h-3.5 w-3.5" />
         )}
         {isSwitching ? "Switching..." : "Switch to Sepolia"}
-      </Button>
+      </button>
     );
   }
 

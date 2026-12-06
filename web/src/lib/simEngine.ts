@@ -1,4 +1,4 @@
-import { INNER_TILES, tilesToMask } from "@/lib/grid";
+import { INNER_TILES, tilesToMask } from "./grid.ts";
 
 export interface SimStepEvent {
   stepIndex: number;
@@ -23,7 +23,6 @@ export interface SimRaidRecord {
 export interface SimVault {
   id: number;
   codename: string;
-  threatLevel: 1 | 2 | 3;
   entryFee: number; // human dCHIP (e.g. 10)
   shieldFee: number;
   potBalance: number;
@@ -55,7 +54,6 @@ export function createInitialSimVaults(): SimVault[] {
     {
       id: 0,
       codename: "CITADEL",
-      threatLevel: 1,
       entryFee: 10,
       shieldFee: 5,
       potBalance: 100,
@@ -70,7 +68,6 @@ export function createInitialSimVaults(): SimVault[] {
     {
       id: 1,
       codename: "MERIDIAN",
-      threatLevel: 2,
       entryFee: 25,
       shieldFee: 12,
       potBalance: 250,
@@ -85,7 +82,6 @@ export function createInitialSimVaults(): SimVault[] {
     {
       id: 2,
       codename: "BLACKBOX",
-      threatLevel: 3,
       entryFee: 50,
       shieldFee: 25,
       potBalance: 500,

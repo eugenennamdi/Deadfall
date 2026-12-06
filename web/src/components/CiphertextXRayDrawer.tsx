@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { ArrowSquareOut, Check, Copy, Eye, X } from "@phosphor-icons/react";
 import {
   CHIP_ADDRESS,
+  CONTRACTS_READY,
   DEADFALL_ADDRESS,
   etherscanAddressUrl,
-  isConfiguredAddress,
   shortHex,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
@@ -305,7 +305,7 @@ export function CiphertextXRayDrawer({
             <div className="font-mono text-[10px] font-semibold tracking-wider text-[#6D7788] uppercase">
               Verified Sepolia Contracts
             </div>
-            {isConfiguredAddress(DEADFALL_ADDRESS) && (
+            {CONTRACTS_READY && (
               <>
                 <a
                   href={`${etherscanAddressUrl(DEADFALL_ADDRESS)}#code`}

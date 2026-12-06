@@ -12,7 +12,6 @@ import { createConfig as createZamaConfig } from "@zama-fhe/react-sdk/wagmi";
 import { indexedDBStorage } from "@zama-fhe/sdk";
 import { web } from "@zama-fhe/sdk/web";
 import { sepolia as fheSepolia, type FheChain } from "@zama-fhe/sdk/chains";
-import { TooltipProvider } from "@/components/ui/tooltip";
 
 const CUSTOM_RPC = process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim();
 const PRIMARY_RPC = CUSTOM_RPC || "https://ethereum-sepolia-rpc.publicnode.com";
@@ -96,24 +95,22 @@ export function Providers({ children }: { children: ReactNode }) {
       <WagmiProvider config={wagmiConfig}>
         <QueryClientProvider client={queryClient}>
           <ZamaProvider config={zamaConfig}>
-            <TooltipProvider>
-              {children}
-              <Toaster
-                position="bottom-right"
-                theme="dark"
-                toastOptions={{
-                  style: {
-                    background: "#0C1017",
-                    border: "1px solid rgba(241,244,248,0.12)",
-                    borderRadius: "2px",
-                    color: "#F1F4F8",
-                    fontFamily: "var(--font-mono)",
-                    fontSize: "12px",
-                    boxShadow: "0 20px 50px -12px rgba(0,0,0,0.92)",
-                  },
-                }}
-              />
-            </TooltipProvider>
+            {children}
+            <Toaster
+              position="bottom-right"
+              theme="dark"
+              toastOptions={{
+                style: {
+                  background: "#0C1017",
+                  border: "1px solid rgba(241,244,248,0.12)",
+                  borderRadius: "2px",
+                  color: "#F1F4F8",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "12px",
+                  boxShadow: "0 20px 50px -12px rgba(0,0,0,0.92)",
+                },
+              }}
+            />
           </ZamaProvider>
         </QueryClientProvider>
       </WagmiProvider>
