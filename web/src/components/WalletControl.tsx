@@ -19,6 +19,7 @@ import {
   CaretDown,
   Check,
   Copy,
+  QrCode,
   ShieldCheck,
   SignOut,
   SpinnerGap,
@@ -85,21 +86,30 @@ export function WalletControl({
   const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
 
   const rankedConnectors = useMemo(() => {
-    const eip6963 = connectors.filter((c) => c.id !== "injected");
+    const eip6963 = connectors.filter((c) => c.id !== "injected" && c.id !== "walletConnect");
     const genericInjected = connectors.filter((c) => c.id === "injected");
-    return eip6963.length > 0 ? eip6963 : genericInjected;
+    const wc = connectors.filter((c) => c.id === "walletConnect");
+    const browserWallets = eip6963.length > 0 ? eip6963 : genericInjected;
+    return [...browserWallets, ...wc];
   }, [connectors]);
 
   async function handleSelectWallet(connector: Connector) {
     sfx.click();
     setConnectingUid(connector.uid);
+    // Close our Radix dialog before Reown/WalletConnect launches its QR modal so focus isn't trapped.
+    if (connector.id === "walletConnect") {
+      setModalOpen(false);
+    }
     try {
       await connectAsync({ connector, chainId: SEPOLIA_CHAIN_ID });
       setModalOpen(false);
       toast.success(`Connected via ${connector.name}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Wallet connection rejected.";
-      if (!msg.toLowerCase().includes("user rejected")) {
+      if (
+        !msg.toLowerCase().includes("user rejected") &&
+        !msg.toLowerCase().includes("connection request reset")
+      ) {
         toast.error(msg.slice(0, 110));
       }
     } finally {
@@ -162,7 +172,8 @@ export function WalletControl({
                 ) : (
                   rankedConnectors.map((c) => {
                     const isBusy = isConnecting && connectingUid === c.uid;
-                    const isDetected = c.id !== "injected";
+                    const isWc = c.id === "walletConnect";
+                    const isDetected = !isWc && c.id !== "injected";
                     return (
                       <button
                         key={c.uid}
@@ -180,6 +191,8 @@ export function WalletControl({
                                 alt={c.name}
                                 className="h-5 w-5 object-contain"
                               />
+                            ) : isWc ? (
+                              <QrCode className="h-4 w-4 text-[#E5A00D]" />
                             ) : (
                               <Wallet className="h-4 w-4 text-[#E5A00D]" />
                             )}
@@ -189,7 +202,11 @@ export function WalletControl({
                               {c.name === "Injected" ? "Browser Wallet" : c.name}
                             </div>
                             <div className="font-mono text-[10px] text-[#6D7788]">
-                              {isDetected ? "EIP-6963 Extension" : "EIP-1193 Provider"}
+                              {isWc
+                                ? "Mobile & QR via Reown"
+                                : isDetected
+                                  ? "EIP-6963 Extension"
+                                  : "EIP-1193 Provider"}
                             </div>
                           </div>
                         </div>
@@ -198,7 +215,7 @@ export function WalletControl({
                           <SpinnerGap className="h-4 w-4 animate-spin text-[#E5A00D]" />
                         ) : (
                           <span className="font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
-                            {isDetected ? "Detected" : "Connect"}
+                            {isWc ? "QR Code" : isDetected ? "Detected" : "Connect"}
                           </span>
                         )}
                       </button>

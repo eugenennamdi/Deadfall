@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import { WagmiProvider, createConfig as createWagmiConfig, fallback, http } from "wagmi";
-import { injected } from "wagmi/connectors";
+import { injected, walletConnect } from "wagmi/connectors";
 import { sepolia } from "wagmi/chains";
 import { ZamaProvider } from "@zama-fhe/react-sdk";
 import { createConfig as createZamaConfig } from "@zama-fhe/react-sdk/wagmi";
@@ -16,6 +16,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 const CUSTOM_RPC = process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim();
 const PRIMARY_RPC = CUSTOM_RPC || "https://ethereum-sepolia-rpc.publicnode.com";
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://playdeadfall.vercel.app";
+const WC_PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim();
 
 const sepoliaTransport = fallback(
   [
@@ -29,7 +32,30 @@ const sepoliaTransport = fallback(
 export const wagmiConfig = createWagmiConfig({
   chains: [sepolia],
   multiInjectedProviderDiscovery: true,
-  connectors: [injected()],
+  connectors: [
+    injected(),
+    ...(WC_PROJECT_ID
+      ? [
+          walletConnect({
+            projectId: WC_PROJECT_ID,
+            showQrModal: true,
+            qrModalOptions: {
+              themeMode: "dark",
+              themeVariables: {
+                "--wcm-accent-color": "#E5A00D",
+                "--wcm-background-color": "#07090C",
+              },
+            },
+            metadata: {
+              name: "DEADFALL",
+              description: "Confidential 4×4 Tactical Heist on Zama FHEVM (Sepolia)",
+              url: SITE_URL,
+              icons: [`${SITE_URL}/icons/icon-512.png`],
+            },
+          }),
+        ]
+      : []),
+  ],
   transports: {
     [sepolia.id]: sepoliaTransport,
   },
