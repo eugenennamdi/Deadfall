@@ -913,8 +913,8 @@ export function BreachBoard({
           >
             {/* Recessed 2x2 Core Containment Bay (center 0x0660 badge is mathematically collision-free with all orthogonal paths) */}
             <div className="pointer-events-none absolute inset-[25.5%] z-10 border border-dashed border-[#22B573]/38 bg-[#22B573]/[0.018]">
-              <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[2px] bg-[#07090C]/95 px-2 py-0.5 font-mono text-[8px] font-semibold tracking-[0.16em] text-[#22B573]/85 uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.34)_inset]">
-                Core · 0x0660
+              <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[2px] bg-[#07090C]/95 px-1.5 py-0.5 font-mono text-[8px] font-semibold tracking-[0.14em] text-[#22B573]/85 uppercase shadow-[0_0_0_1px_rgba(34,181,115,0.34)_inset] sm:px-2 sm:tracking-[0.16em]">
+                <span className="hidden sm:inline">Core · </span>0x0660
               </span>
             </div>
 

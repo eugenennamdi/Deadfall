@@ -193,12 +193,12 @@ export function TopBar({
             <DeadfallLogo subtitle="Zama FHEVM" />
           </div>
 
-          <span className="hidden h-5 w-px bg-white/[0.09] md:block" />
+          <span className="hidden h-5 w-px bg-white/[0.09] lg:block" />
 
           <div
             role="group"
             aria-label="Execution environment"
-            className="hidden items-center rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] md:flex"
+            className="hidden items-center rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] lg:flex"
           >
             <button
               type="button"
@@ -253,7 +253,7 @@ export function TopBar({
 
         {/* Center: Clean Architectural Navigation (Single Signal Amber active rule) */}
         {playMode === "sepolia" && (
-          <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
+          <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex">
             {(
               [
                 { id: "breach", label: "Breach Ops" },
@@ -290,7 +290,7 @@ export function TopBar({
         {/* Right: Bankroll (desktop) + Audio + X-Ray + Wallet Control */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {playMode === "sim" ? (
-            <div className="hidden items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset] md:flex">
+            <div className="hidden items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset] lg:flex">
               <div className="flex h-7 items-center gap-1.5 px-2.5">
                 <DchipIcon className="h-3.5 w-3.5 text-[#E5A00D]" />
                 <span className="font-display text-sm font-bold text-[#F1F4F8] tabular-nums">
@@ -316,7 +316,7 @@ export function TopBar({
             isConnected &&
             !wrongChain &&
             contractsReady && (
-              <div className="hidden items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] md:flex">
+              <div className="hidden items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] lg:flex">
                 <div className="flex h-7 items-center gap-1.5 px-2.5">
                   <DchipIcon className="h-3.5 w-3.5 text-[#E5A00D]" />
                   {hasPermit && address ? (
@@ -434,8 +434,8 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Compact Mobile Control Bar (2nd row, < md only — keeps total mobile header ~88px) */}
-      <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] px-3 py-1.5 md:hidden">
+      {/* Compact Mobile & Tablet Control Bar (2nd row, < lg only — zero tablet crowding) */}
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] px-3 py-1.5 lg:hidden">
         <div
           role="group"
           aria-label="Execution environment mobile"
@@ -530,9 +530,9 @@ export function TopBar({
         )}
       </div>
 
-      {/* Connected Sepolia Mobile dCHIP Bankroll Strip */}
+      {/* Connected Sepolia Mobile & Tablet dCHIP Bankroll Strip */}
       {playMode === "sepolia" && isConnected && !wrongChain && contractsReady && (
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#0A0D13] px-3 py-1 md:hidden">
+        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#0A0D13] px-3 py-1 lg:hidden">
           <div className="flex items-center gap-1.5">
             <DchipIcon className="h-3.5 w-3.5 text-[#E5A00D]" />
             {hasPermit && address ? (
