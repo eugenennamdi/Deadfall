@@ -194,6 +194,31 @@ export function DchipIcon({ className = "h-4 w-4", ...props }: SVGProps<SVGSVGEl
 }
 
 /**
+ * Official Ethereum Foundation multi-facet diamond emblem (ethereum.org geometry)
+ */
+export function EthereumIcon({ className = "h-3.5 w-3.5", ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 540 879.4"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <path
+        d="M269.9 325.2L0 447.9l269.9 159.6 270-159.6z"
+        fill="currentColor"
+        fillOpacity="0.6"
+      />
+      <path d="M0.1 447.8l269.9 159.6V0z" fill="currentColor" fillOpacity="0.48" />
+      <path d="M270 0v607.4l269.9-159.6z" fill="currentColor" fillOpacity="0.92" />
+      <path d="M0 499l269.9 380.4V658.5z" fill="currentColor" fillOpacity="0.48" />
+      <path d="M269.9 658.5v220.9L540 499z" fill="currentColor" fillOpacity="0.92" />
+    </svg>
+  );
+}
+
+/**
  * In-Game Asset: Clear Intel Verified Plate Marker
  */
 export function ClearIntelIcon({ className = "h-5 w-5", ...props }: SVGProps<SVGSVGElement>) {

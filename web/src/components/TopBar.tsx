@@ -32,7 +32,7 @@ import {
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
 import { useRefreshDeadfall } from "@/hooks/useDeadfallData";
-import { DeadfallLogo, DchipIcon } from "@/components/BrandAssets";
+import { DeadfallLogo, DchipIcon, EthereumIcon } from "@/components/BrandAssets";
 import { WalletControl } from "@/components/WalletControl";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -214,9 +214,9 @@ export function TopBar({
                   className="absolute inset-0 rounded-[1px] bg-[#18202D] shadow-[0_0_0_1px_rgba(241,244,248,0.14)_inset]"
                 />
               )}
-              <span
-                className={`relative z-10 h-1.5 w-1.5 rounded-full ${
-                  playMode === "sepolia" ? "bg-[#22B573]" : "bg-[#535D6E]"
+              <EthereumIcon
+                className={`relative z-10 h-3.5 w-2.5 shrink-0 ${
+                  playMode === "sepolia" ? "text-[#B8C4F0]" : "text-[#535D6E]"
                 }`}
               />
               <span className="relative z-10">Sepolia</span>

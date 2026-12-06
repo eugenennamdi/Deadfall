@@ -31,7 +31,7 @@ import {
   shortHex,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
-import { DeadfallMark } from "@/components/BrandAssets";
+import { DeadfallMark, EthereumIcon } from "@/components/BrandAssets";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -259,7 +259,7 @@ export function WalletControl({
           onClick={() => sfx.click()}
           className="inline-flex h-8 items-center gap-2 rounded-[2px] bg-[#121721] px-2.5 font-mono text-xs text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#171E2C] hover:shadow-[0_0_0_1px_rgba(229,160,13,0.4)_inset] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.97]"
         >
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#22B573]" />
+          <EthereumIcon className="h-3.5 w-2.5 shrink-0 text-[#B8C4F0]" />
           <span className="hidden text-[#8B95A5] tabular-nums sm:inline">
             {formattedEth} ETH
           </span>
