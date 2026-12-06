@@ -8,7 +8,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://deadfall.game";
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://playdeadfall.vercel.app";
 
 const TITLE = "DEADFALL — Confidential 4×4 Tactical Heist on Zama FHEVM";
 const DESCRIPTION =

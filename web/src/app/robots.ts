@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://deadfall.game";
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://playdeadfall.vercel.app";
 
 export default function robots(): MetadataRoute.Robots {
   return {

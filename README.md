@@ -6,6 +6,9 @@
 
 **Submission for Zama Developer Program Mainnet Season 5: Confidential Gaming**
 
+**Live App (Ethereum Sepolia):** https://playdeadfall.vercel.app  
+**Verified Contracts:** [`DeadfallChip` ↗](https://sepolia.etherscan.io/address/0xa16852426A742bAD68d22e30f3DC3Fe9Bd1ac11D#code) · [`Deadfall` ↗](https://sepolia.etherscan.io/address/0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749#code)
+
 > **Nobody knows the board. Raid paths stay encrypted. Triggered traps disarm silently inside encrypted state. Dying decrypts only the tiles you stepped on—exclusively to your wallet.**
 
 DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Ethereum Sepolia** with **Zama FHEVM** (`@fhevm/solidity@0.13.4`), **OpenZeppelin Confidential Contracts** (`ERC7984`), and **Zama SDK v3** (`@zama-fhe/sdk@3.9.2` + `@zama-fhe/react-sdk@3.9.2`).
