@@ -221,7 +221,7 @@ export function CiphertextXRayDrawer({
                 <div className="flex justify-between gap-2 py-1.5">
                   <span className="text-[#6D7788]">Board Traps &amp; Core</span>
                   <span className="text-right text-[#F1F4F8]">
-                    Zero humans (`allowThis` only)
+                    Zero humans (<code className="text-[#E5A00D]">allowThis</code> only)
                   </span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
@@ -230,15 +230,21 @@ export function CiphertextXRayDrawer({
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
                   <span className="text-[#6D7788]">Aegis Shield Flag</span>
-                  <span className="text-right text-[#F1F4F8]">Hidden via `FHE.select` fee</span>
+                  <span className="text-right text-[#F1F4F8]">
+                    Hidden via <code className="text-[#E5A00D]">FHE.select</code> fee
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
                   <span className="text-[#6D7788]">Reached Tiles + Sonar</span>
-                  <span className="text-right text-[#22B573]">Raider wallet ONLY (`FHE.allow`)</span>
+                  <span className="text-right text-[#22B573]">
+                    Raider wallet ONLY (<code>FHE.allow</code>)
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
                   <span className="text-[#6D7788]">Pot &amp; Jackpot</span>
-                  <span className="text-right text-[#22B573]">Confidential ERC-7984 `euint64`</span>
+                  <span className="text-right text-[#22B573]">
+                    Confidential ERC-7984 <code>euint64</code>
+                  </span>
                 </div>
               </div>
             </div>
@@ -265,15 +271,19 @@ export function CiphertextXRayDrawer({
                 <div className="font-semibold text-[#F5CA5C]">ZK Proofs Alone</div>
                 <p className="mt-0.5 text-[10px] text-[#8B95A5]">
                   ZK requires a prover who holds the witness. In Genesis Mode zero humans know the
-                  board, and consecutive raiders mutate shared encrypted `trapMask` blindly.
+                  board, and consecutive raiders mutate shared encrypted{" "}
+                  <code className="text-[#D5DDE8]">trapMask</code> blindly.
                 </p>
               </div>
               <div className="rounded-[2px] bg-[#22B573]/10 p-3 shadow-[0_0_0_1px_rgba(34,181,115,0.35)_inset]">
                 <div className="font-semibold text-[#22B573]">Zama FHEVM (DEADFALL)</div>
                 <p className="mt-0.5 text-[10px] text-[#D5DDE8]">
-                  On-chain `FHE.randEuint8()` spawns zero-human boards; branchless `euint16` math
-                  mutates traps and computes per-raider `sonarTraps` (`0–4`) privately; KMS
-                  `FHE.checkSignatures` proves fairness after the heist.
+                  On-chain <code className="text-[#22B573]">FHE.randEuint8()</code> spawns
+                  zero-human boards; branchless <code className="text-[#22B573]">euint16</code>{" "}
+                  math mutates traps and computes per-raider{" "}
+                  <code className="text-[#22B573]">sonarTraps</code> (0–4) privately; KMS{" "}
+                  <code className="text-[#22B573]">FHE.checkSignatures</code> proves fairness after
+                  the heist.
                 </p>
               </div>
             </div>
@@ -329,7 +339,7 @@ export function CiphertextXRayDrawer({
             {activity.length > 0 && (
               <div>
                 <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
-                  On-Chain `trapMask` Handle Mutation Chain
+                  On-Chain trapMask Handle Mutation Chain
                 </div>
                 <div className="space-y-1.5">
                   {activity.map((ev, idx) => (

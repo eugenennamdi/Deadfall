@@ -996,7 +996,7 @@ export function BreachBoard({
                 </p>
                 <p className="mb-1">
                   3. Hit traps disarm permanently on-chain. Your final tile stamps a{" "}
-                  <span className="text-[#E5A00D]">Proximity Sonar</span> badge (`0–4` armed traps
+                  <span className="text-[#E5A00D]">Proximity Sonar</span> badge (0–4 armed traps
                   touching it orthogonally).
                 </p>
                 <p className="mt-2 border-t border-white/[0.08] pt-1.5 text-[10px] text-[#6D7788]">
@@ -1823,7 +1823,7 @@ export function BreachBoard({
               <div className="flex flex-1 flex-col justify-between gap-2 font-mono text-[11px] text-[#8B95A5]">
                 <p className="leading-relaxed">
                   Plot 4 connected tiles into the Core Zone. Your last reached tile stamps a{" "}
-                  <span className="text-[#E5A00D]">Sonar</span> count (`0–4` adjacent traps). Try{" "}
+                  <span className="text-[#E5A00D]">Sonar</span> count (0–4 adjacent traps). Try{" "}
                   <span className="text-[#F1F4F8]">Rival Raid</span> to watch traps mutate
                   asynchronously!
                 </p>
