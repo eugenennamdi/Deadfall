@@ -182,18 +182,23 @@ export function TopBar({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#07090C]/92 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-5">
-        {/* Left: Master Brand Lockup + Sepolia / Sim Range Mode Switch */}
-        <div className="flex items-center gap-3.5">
-          <DeadfallLogo subtitle="Zama FHEVM" />
+    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#07090C]/94 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-[1520px] flex-nowrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+        {/* Left: Master Brand Lockup + Desktop Mode Switch */}
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div className="sm:hidden">
+            <DeadfallLogo compact />
+          </div>
+          <div className="hidden sm:block">
+            <DeadfallLogo subtitle="Zama FHEVM" />
+          </div>
 
-          <span className="hidden h-5 w-px bg-white/[0.09] sm:block" />
+          <span className="hidden h-5 w-px bg-white/[0.09] md:block" />
 
           <div
             role="group"
             aria-label="Execution environment"
-            className="flex items-center rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]"
+            className="hidden items-center rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] md:flex"
           >
             <button
               type="button"
@@ -282,10 +287,10 @@ export function TopBar({
           </nav>
         )}
 
-        {/* Right: Bankroll + Audio + X-Ray + Wallet Control */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Right: Bankroll (desktop) + Audio + X-Ray + Wallet Control */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {playMode === "sim" ? (
-            <div className="flex items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset]">
+            <div className="hidden items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset] md:flex">
               <div className="flex h-7 items-center gap-1.5 px-2.5">
                 <DchipIcon className="h-3.5 w-3.5 text-[#E5A00D]" />
                 <span className="font-display text-sm font-bold text-[#F1F4F8] tabular-nums">
@@ -311,7 +316,7 @@ export function TopBar({
             isConnected &&
             !wrongChain &&
             contractsReady && (
-              <div className="flex items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset]">
+              <div className="hidden items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] md:flex">
                 <div className="flex h-7 items-center gap-1.5 px-2.5">
                   <DchipIcon className="h-3.5 w-3.5 text-[#E5A00D]" />
                   {hasPermit && address ? (
@@ -406,7 +411,7 @@ export function TopBar({
                   sfx.click();
                   onToggleXray();
                 }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-[2px] px-2.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-[transform,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.96] ${
+                className={`inline-flex h-8 items-center gap-1 rounded-[2px] px-2 font-mono text-[10px] font-semibold tracking-[0.1em] uppercase transition-[transform,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.96] sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${
                   xrayOpen
                     ? "bg-[#E5A00D]/16 text-[#E5A00D] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
                     : "bg-[#0C1017] text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] hover:bg-[#141A24] hover:text-[#F1F4F8]"
@@ -429,36 +434,136 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Mobile Tab Row */}
-      {playMode === "sepolia" && (
-        <div className="flex items-center gap-1.5 border-t border-white/[0.07] px-4 py-1.5 md:hidden">
+      {/* Compact Mobile Control Bar (2nd row, < md only — keeps total mobile header ~88px) */}
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] px-3 py-1.5 md:hidden">
+        <div
+          role="group"
+          aria-label="Execution environment mobile"
+          className="flex shrink-0 items-center rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]"
+        >
           <button
             type="button"
             onClick={() => {
-              sfx.click();
-              onSelectTab("breach");
+              if (playMode !== "sepolia") sfx.click();
+              onSelectPlayMode("sepolia");
             }}
-            className={`flex-1 rounded-[2px] py-1.5 font-display text-[11px] font-bold tracking-[0.14em] uppercase ${
-              activeTab === "breach"
-                ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
-                : "bg-[#0C1017] text-[#6D7788]"
+            className={`inline-flex h-6 items-center gap-1 rounded-[1px] px-2 font-mono text-[10px] font-semibold tracking-wider uppercase ${
+              playMode === "sepolia"
+                ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.14)_inset]"
+                : "text-[#6D7788]"
             }`}
           >
-            Breach Ops
+            <EthereumIcon
+              className={`h-3 w-2 shrink-0 ${
+                playMode === "sepolia" ? "text-[#B8C4F0]" : "text-[#535D6E]"
+              }`}
+            />
+            Sepolia
           </button>
           <button
             type="button"
             onClick={() => {
-              sfx.click();
-              onSelectTab("architect");
+              if (playMode !== "sim") sfx.shieldToggle(true);
+              onSelectPlayMode("sim");
             }}
-            className={`flex-1 rounded-[2px] py-1.5 font-display text-[11px] font-bold tracking-[0.14em] uppercase ${
-              activeTab === "architect"
-                ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
-                : "bg-[#0C1017] text-[#6D7788]"
+            className={`inline-flex h-6 items-center rounded-[1px] px-2 font-mono text-[10px] font-semibold tracking-wider uppercase ${
+              playMode === "sim"
+                ? "bg-[#E5A00D]/14 text-[#E5A00D] shadow-[0_0_0_1px_rgba(229,160,13,0.42)_inset]"
+                : "text-[#6D7788]"
             }`}
           >
-            Architect
+            Sim
+          </button>
+        </div>
+
+        {playMode === "sim" ? (
+          <div className="flex items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset]">
+            <div className="flex h-6 items-center gap-1 px-2">
+              <DchipIcon className="h-3 w-3 text-[#E5A00D]" />
+              <span className="font-display text-xs font-bold text-[#F1F4F8] tabular-nums">
+                {simBalance.toLocaleString("en-US")}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                sfx.intelSafe();
+                onSimReload();
+              }}
+              className="inline-flex h-6 items-center gap-0.5 rounded-[1px] bg-[#E5A00D]/16 px-1.5 font-mono text-[10px] font-bold text-[#E5A00D]"
+            >
+              <Plus weight="bold" className="h-2.5 w-2.5" />
+              500
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                onSelectTab("breach");
+              }}
+              className={`h-6 rounded-[1px] px-2.5 font-display text-[10px] font-bold tracking-[0.12em] uppercase ${
+                activeTab === "breach"
+                  ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
+                  : "text-[#6D7788]"
+              }`}
+            >
+              Breach
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                onSelectTab("architect");
+              }}
+              className={`h-6 rounded-[1px] px-2.5 font-display text-[10px] font-bold tracking-[0.12em] uppercase ${
+                activeTab === "architect"
+                  ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
+                  : "text-[#6D7788]"
+              }`}
+            >
+              Architect
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Connected Sepolia Mobile dCHIP Bankroll Strip */}
+      {playMode === "sepolia" && isConnected && !wrongChain && contractsReady && (
+        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#0A0D13] px-3 py-1 md:hidden">
+          <div className="flex items-center gap-1.5">
+            <DchipIcon className="h-3.5 w-3.5 text-[#E5A00D]" />
+            {hasPermit && address ? (
+              <DecryptedBalanceValue account={address} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click();
+                  grantPermit.mutate(permitTargets);
+                }}
+                disabled={grantPermit.isPending}
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#E5A00D]"
+              >
+                <LockKey weight="bold" className="h-3 w-3" />
+                {grantPermit.isPending ? "Signing..." : "Decrypt dCHIP"}
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleFaucet}
+            disabled={minting}
+            className="inline-flex h-6 items-center gap-1 rounded-[1px] bg-[#E5A00D]/16 px-2 font-mono text-[10px] font-bold text-[#E5A00D] disabled:opacity-50"
+          >
+            {minting ? (
+              <SpinnerGap className="h-3 w-3 animate-spin" />
+            ) : (
+              <Plus weight="bold" className="h-2.5 w-2.5" />
+            )}
+            {minting ? "Minting" : "500 dCHIP"}
           </button>
         </div>
       )}

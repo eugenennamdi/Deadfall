@@ -128,7 +128,7 @@ export function DeadfallTerminal() {
 
         <main
           id="vault-arena"
-          className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col justify-center px-4 py-3 sm:px-5"
+          className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col justify-start px-3 py-2 sm:px-5 lg:justify-center lg:py-3"
         >
           <AnimatePresence mode="wait" initial={false}>
             {playMode === "sepolia" && activeTab === "architect" ? (
@@ -155,7 +155,7 @@ export function DeadfallTerminal() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0, filter: "blur(3px)" }}
                 transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[260px_1fr_325px]"
+                className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[260px_1fr_325px] lg:gap-5"
               >
                 <VaultLobby
                   playMode={playMode}

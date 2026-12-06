@@ -98,10 +98,140 @@ export function VaultLobby({
   });
 
   return (
-    <aside
-      aria-label="Vault directory"
-      className="flex flex-col justify-between gap-2.5 lg:h-[calc(100dvh-84px)] lg:max-h-[780px]"
-    >
+    <>
+      {/* Mobile Compact Horizontal Swipe Strip (< lg) — keeps 4×4 board immediately above the fold */}
+      <div aria-label="Vault selector" className="w-full lg:hidden">
+        <div className="no-scrollbar flex snap-x snap-mandatory items-stretch gap-2 overflow-x-auto pb-0.5">
+          {playMode === "sim" ? (
+            <>
+              {simVaults.map((sv) => {
+                const isSelected = sv.id === selectedSimId;
+                return (
+                  <button
+                    key={sv.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isSelected) sfx.click();
+                      onSelectSimVault(sv.id);
+                    }}
+                    className={`chamfer-sm relative flex min-w-[146px] shrink-0 snap-start flex-col justify-between px-3 py-2 text-left transition-[transform,background-color,box-shadow] duration-150 active:scale-[0.98] ${
+                      isSelected
+                        ? "bg-[#121721] shadow-[0_0_0_1px_rgba(229,160,13,0.55)_inset]"
+                        : "bg-[#0B0E15] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]"
+                    }`}
+                  >
+                    {isSelected && (
+                      <span className="absolute inset-x-0 top-0 h-[2px] bg-[#E5A00D]" />
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] font-semibold text-[#8B95A5]">
+                        SIM 0{sv.id + 1}
+                      </span>
+                      <ThreatBars level={sv.threatLevel} />
+                    </div>
+                    <div className="mt-0.5 font-display text-xs font-bold tracking-[0.08em] text-[#F1F4F8]">
+                      {sv.codename}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between font-mono text-[10px] tabular-nums">
+                      <span className="font-bold text-[#E5A00D]">{sv.potBalance} dCHIP</span>
+                      <span className={sv.cracked ? "text-[#22B573]" : "text-[#6D7788]"}>
+                        {sv.cracked ? "Cracked" : `${sv.entryFee} in`}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click();
+                  onResetSim();
+                }}
+                className="flex min-w-[88px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-[2px] bg-[#0C1017] px-2.5 py-2 font-mono text-[9px] font-semibold tracking-wider text-[#8B95A5] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] active:scale-[0.97]"
+              >
+                <ArrowClockwise weight="bold" className="h-3.5 w-3.5 text-[#E5A00D]" />
+                Reset
+              </button>
+            </>
+          ) : isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div
+                key={i}
+                className="chamfer-sm h-[64px] min-w-[146px] shrink-0 animate-pulse bg-[#0C1017] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]"
+              />
+            ))
+          ) : (
+            <>
+              {vaults.map((v) => {
+                const isSelected = v.id === selectedVaultId;
+                const threat = getThreatLevel(v.entryFee);
+                const codename = getVaultCodename(v.id, v.mode, v.status);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isSelected) sfx.click();
+                      onSelectVault(v.id);
+                    }}
+                    className={`chamfer-sm relative flex min-w-[148px] shrink-0 snap-start flex-col justify-between px-3 py-2 text-left transition-[transform,background-color,box-shadow] duration-150 active:scale-[0.98] ${
+                      isSelected
+                        ? "bg-[#121721] shadow-[0_0_0_1px_rgba(229,160,13,0.55)_inset]"
+                        : "bg-[#0B0E15] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]"
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        className={`absolute inset-x-0 top-0 h-[2px] ${
+                          v.status === 3 ? "bg-[#22B573]" : "bg-[#E5A00D]"
+                        }`}
+                      />
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] font-medium text-[#7D8796]">
+                        {String(v.id + 1).padStart(2, "0")} · {v.mode === 0 ? "RNG" : "Arch"}
+                      </span>
+                      {v.status === 3 ? (
+                        <span className="font-mono text-[9px] font-semibold text-[#22B573] uppercase">
+                          Verified
+                        </span>
+                      ) : (
+                        <ThreatBars level={threat} />
+                      )}
+                    </div>
+                    <div className="mt-0.5 font-display text-xs font-bold tracking-[0.08em] text-[#F1F4F8]">
+                      {codename}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between font-mono text-[10px] tabular-nums">
+                      <span className="font-bold text-[#E5A00D]">
+                        {formatDchip(v.declaredSeedPot)} dCHIP
+                      </span>
+                      <span className="text-[#6D7788]">{formatDchip(v.entryFee)} in</span>
+                    </div>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click();
+                  onOpenArchitect();
+                }}
+                className="flex min-w-[88px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-[2px] bg-[#0C1017] px-2.5 py-2 font-mono text-[9px] font-semibold tracking-wider text-[#8B95A5] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] active:scale-[0.97]"
+              >
+                <Plus weight="bold" className="h-3.5 w-3.5 text-[#E5A00D]" />
+                Create
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Desktop Left-Wing Mission Dossiers (lg:+) */}
+      <aside
+        aria-label="Vault directory"
+        className="hidden flex-col justify-between gap-2.5 lg:flex lg:h-[calc(100dvh-84px)] lg:max-h-[780px]"
+      >
       {/* Top Directory Header */}
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between border-b border-white/[0.08] pb-2">
@@ -368,5 +498,6 @@ export function VaultLobby({
         </button>
       )}
     </aside>
+    </>
   );
 }

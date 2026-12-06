@@ -69,7 +69,7 @@ import {
   VaultCoreIcon,
 } from "@/components/BrandAssets";
 import type { SimRaidRecord, SimVault } from "@/lib/simEngine";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface BreachBoardProps {
   playMode: "sepolia" | "sim";
@@ -207,12 +207,16 @@ export function BreachBoard({
   }, [activeTargetKey, address]);
 
   useEffect(() => {
-    const handlePointerUp = () => {
+    const handlePointerEnd = () => {
       dragActiveRef.current = false;
       setIsDragging(false);
     };
-    window.addEventListener("pointerup", handlePointerUp);
-    return () => window.removeEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointerup", handlePointerEnd);
+    window.addEventListener("pointercancel", handlePointerEnd);
+    return () => {
+      window.removeEventListener("pointerup", handlePointerEnd);
+      window.removeEventListener("pointercancel", handlePointerEnd);
+    };
   }, []);
 
   const validNextTiles = useMemo(() => getValidNextTiles(steps), [steps]);
@@ -246,7 +250,20 @@ export function BreachBoard({
   }
 
   function handleBoardPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (shouldReduceMotion || e.pointerType !== "mouse" || isDragging) return;
+    // Support continuous drag-to-plot on BOTH touchscreens and mice via hit-testing.
+    if (dragActiveRef.current && canRaid) {
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const tileEl = target?.closest<HTMLElement>("[data-tile]");
+      if (tileEl?.dataset.tile !== undefined) {
+        const hoveredTile = Number(tileEl.dataset.tile);
+        if (!Number.isNaN(hoveredTile)) {
+          tryAppendTile(hoveredTile);
+        }
+      }
+      return;
+    }
+
+    if (shouldReduceMotion || e.pointerType !== "mouse") return;
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
@@ -324,6 +341,11 @@ export function BreachBoard({
         if (!isPerimeterTile(tile)) return prev;
         fireTileVfx(tile, 0);
         return [tile];
+      }
+      // Smooth 1-step backtrack when dragging back onto the previous plate
+      if (prev.length >= 2 && prev[prev.length - 2] === tile) {
+        sfx.stepUndo();
+        return prev.slice(0, -1);
       }
       if (prev[prev.length - 1] === tile || prev.length >= 4) return prev;
       if (isOrthogonallyAdjacent(prev[prev.length - 1]!, tile)) {
@@ -733,25 +755,32 @@ export function BreachBoard({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <Tooltip>
-              <TooltipTrigger asChild>
+            <Popover>
+              <PopoverTrigger asChild>
                 <button
                   type="button"
+                  onClick={() => sfx.click()}
                   className="inline-flex h-7 items-center gap-1 rounded-[2px] bg-[#0C1017] px-2.5 font-mono text-[10px] font-medium text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-colors hover:bg-[#141A24] hover:text-[#F1F4F8] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D]"
                 >
                   <Info className="h-3.5 w-3.5 text-[#8B95A5]" />
                   Rules
                 </button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs space-y-1 p-3">
-                <p className="font-display text-xs font-bold tracking-wider text-[#F1F4F8] uppercase">
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72 p-3.5 font-mono text-[11px] leading-relaxed text-[#C4CDD8]">
+                <p className="mb-1.5 font-display text-xs font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
                   How to Breach
                 </p>
-                <p>1. Click or drag 4 orthogonal tiles starting on the outer perimeter (0xF99F).</p>
-                <p>2. Reach the hidden Core inside the 2×2 center bay (B2–C3) to claim the pot.</p>
-                <p>3. Triggered traps disarm permanently; dying reveals only tiles you stepped on.</p>
-              </TooltipContent>
-            </Tooltip>
+                <p className="mb-1">
+                  1. Tap or drag 4 orthogonal tiles starting on the outer perimeter (0xF99F).
+                </p>
+                <p className="mb-1">
+                  2. Reach the hidden Core inside the 2×2 center bay (B2–C3) to claim the pot.
+                </p>
+                <p>
+                  3. Triggered traps disarm permanently; dying reveals only tiles you stepped on.
+                </p>
+              </PopoverContent>
+            </Popover>
 
             {!isSim && (isAudited || isPendingAudit) && (
               <button
@@ -984,8 +1013,8 @@ export function BreachBoard({
               </AnimatePresence>
             </div>
 
-            {/* 16 Machined Tungsten Vault Plates (zero noisy padlock spam!) */}
-            <div className="relative grid h-full w-full grid-cols-4 grid-rows-4 gap-2">
+            {/* 16 Machined Tungsten Vault Plates (touch-none enables smooth mobile finger tracing) */}
+            <div className="relative grid h-full w-full touch-none grid-cols-4 grid-rows-4 gap-2">
               {Array.from({ length: 16 }, (_, tile) => {
                 const isInPath = steps.includes(tile);
                 const isNextCandidate = canRaid && validNextTiles.has(tile);
@@ -1040,6 +1069,7 @@ export function BreachBoard({
                   <motion.button
                     key={tile}
                     type="button"
+                    data-tile={tile}
                     disabled={!canRaid}
                     aria-label={`Tile ${tileCoord(tile)}`}
                     onPointerDown={() => handleTilePointerDown(tile)}

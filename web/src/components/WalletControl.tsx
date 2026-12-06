@@ -135,9 +135,10 @@ export function WalletControl({
             sfx.click();
             setModalOpen(true);
           }}
-          className="chamfer-sm inline-flex h-8 items-center gap-1.5 bg-[#E5A00D] px-3.5 font-display text-[11px] font-bold tracking-[0.14em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#F0B429] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F1F4F8] active:scale-[0.96]"
+          className="chamfer-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[#E5A00D] px-2.5 font-display text-[11px] font-bold tracking-[0.12em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#F0B429] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F1F4F8] active:scale-[0.96] sm:px-3.5 sm:tracking-[0.14em]"
         >
-          Connect Wallet
+          <span className="sm:hidden">Connect</span>
+          <span className="hidden sm:inline">Connect Wallet</span>
         </button>
 
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>

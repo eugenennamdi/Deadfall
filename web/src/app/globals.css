@@ -104,6 +104,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Hardware-accelerated Radix & Emil Kowalski motion curves */
 @keyframes df-fade-in {
   from { opacity: 0; }
