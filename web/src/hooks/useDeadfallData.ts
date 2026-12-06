@@ -137,81 +137,70 @@ export function useVaultHandles(vaultId: number | null) {
 }
 
 /**
- * Fetches live Sepolia VaultCreated, RaidExecuted, and VaultAudited logs for a vault
- * so players & judges can inspect the real chronological ciphertext handle mutation chain.
- * ponytail: Bounded 45,000-block (~6.2d) lookback fits public RPC eth_getLogs limits without an indexer.
+ * Fetches live Sepolia VaultCreated, RaidExecuted, and VaultAudited logs in ONE shared eth_getLogs call
+ * (bounded to 9,500 blocks so both publicnode and drpc succeed with zero HTTP 400s) and filters per vault.
  */
 export function useVaultActivity(vaultId: number | null) {
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
 
-  return useQuery({
-    queryKey: ["deadfall", "vaultActivity", DEADFALL_ADDRESS, vaultId],
-    enabled: Boolean(publicClient && CONTRACTS_READY && vaultId !== null),
+  const query = useQuery({
+    queryKey: ["deadfall", "allActivity", DEADFALL_ADDRESS],
+    enabled: Boolean(publicClient && CONTRACTS_READY),
     refetchInterval: 20_000,
-    queryFn: async (): Promise<VaultActivityEvent[]> => {
-      if (!publicClient || vaultId === null) return [];
+    queryFn: async (): Promise<Record<number, VaultActivityEvent[]>> => {
+      if (!publicClient) return {};
       try {
         const latest = await publicClient.getBlockNumber();
-        const fromBlock = latest > 45_000n ? latest - 45_000n : 0n;
-        const vid = BigInt(vaultId);
+        const fromBlock = latest > 9_500n ? latest - 9_500n : 0n;
+        const logs = await publicClient.getContractEvents({
+          address: DEADFALL_ADDRESS,
+          abi: DEADFALL_ABI,
+          fromBlock,
+          toBlock: latest,
+        });
 
-        const [createdLogs, raidLogs, auditLogs] = await Promise.all([
-          publicClient.getContractEvents({
-            address: DEADFALL_ADDRESS,
-            abi: DEADFALL_ABI,
-            eventName: "VaultCreated",
-            args: { vaultId: vid },
-            fromBlock,
-            toBlock: latest,
-          }),
-          publicClient.getContractEvents({
-            address: DEADFALL_ADDRESS,
-            abi: DEADFALL_ABI,
-            eventName: "RaidExecuted",
-            args: { vaultId: vid },
-            fromBlock,
-            toBlock: latest,
-          }),
-          publicClient.getContractEvents({
-            address: DEADFALL_ADDRESS,
-            abi: DEADFALL_ABI,
-            eventName: "VaultAudited",
-            args: { vaultId: vid },
-            fromBlock,
-            toBlock: latest,
-          }),
-        ]);
-
-        const events: VaultActivityEvent[] = [
-          ...createdLogs.map((l) => ({
-            kind: "created" as const,
-            blockNumber: l.blockNumber,
-            txHash: l.transactionHash,
-            actor: l.args.creator,
-            trapHandle: l.args.trapMaskHandle,
-            coreHandle: l.args.coreMaskHandle,
-          })),
-          ...raidLogs.map((l) => ({
-            kind: "raid" as const,
-            blockNumber: l.blockNumber,
-            txHash: l.transactionHash,
-            actor: l.args.raider,
-            raidId: l.args.raidId !== undefined ? Number(l.args.raidId) : undefined,
-            trapHandle: l.args.updatedTrapMaskHandle,
-          })),
-          ...auditLogs.map((l) => ({
-            kind: "audited" as const,
-            blockNumber: l.blockNumber,
-            txHash: l.transactionHash,
-          })),
-        ];
-
-        return events.sort((a, b) => (a.blockNumber === b.blockNumber ? 0 : a.blockNumber < b.blockNumber ? -1 : 1));
+        const byVault: Record<number, VaultActivityEvent[]> = {};
+        for (const l of logs) {
+          const vid = l.args.vaultId !== undefined ? Number(l.args.vaultId) : undefined;
+          if (vid === undefined) continue;
+          const list = (byVault[vid] ??= []);
+          if (l.eventName === "VaultCreated") {
+            list.push({
+              kind: "created",
+              blockNumber: l.blockNumber,
+              txHash: l.transactionHash,
+              actor: l.args.creator,
+              trapHandle: l.args.trapMaskHandle,
+              coreHandle: l.args.coreMaskHandle,
+            });
+          } else if (l.eventName === "RaidExecuted") {
+            list.push({
+              kind: "raid",
+              blockNumber: l.blockNumber,
+              txHash: l.transactionHash,
+              actor: l.args.raider,
+              raidId: l.args.raidId !== undefined ? Number(l.args.raidId) : undefined,
+              trapHandle: l.args.updatedTrapMaskHandle,
+            });
+          } else if (l.eventName === "VaultAudited") {
+            list.push({
+              kind: "audited",
+              blockNumber: l.blockNumber,
+              txHash: l.transactionHash,
+            });
+          }
+        }
+        return byVault;
       } catch {
-        return [];
+        return {};
       }
     },
   });
+
+  return {
+    ...query,
+    data: vaultId !== null ? (query.data?.[vaultId] ?? []) : [],
+  };
 }
 
 export function useMyVaultRaids(vaultId: number | null, account: Address | undefined) {
