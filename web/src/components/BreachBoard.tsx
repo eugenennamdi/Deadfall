@@ -26,6 +26,7 @@ import {
   CHIP_ADDRESS,
   DEADFALL_ABI,
   DEADFALL_ADDRESS,
+  DEADFALL_CHIP_ABI,
   SEPOLIA_CHAIN_ID,
   etherscanTxUrl,
   formatDchip,
@@ -74,6 +75,7 @@ interface BreachBoardProps {
   playMode: "sepolia" | "sim";
   vault: VaultSummaryData | null;
   vaultHandles: VaultHandlesData | null | undefined;
+  balanceHandle: string | undefined;
   simVault: SimVault;
   onExecuteSimRaid: (
     steps: number[],
@@ -106,6 +108,7 @@ export function BreachBoard({
   playMode,
   vault,
   vaultHandles,
+  balanceHandle,
   simVault,
   onExecuteSimRaid,
   onSwitchToSim,
@@ -131,6 +134,7 @@ export function BreachBoard({
   const [lastTxHash, setLastTxHash] = useState<string | null>(null);
   const [decryptingRaidId, setDecryptingRaidId] = useState<number | null>(null);
   const [triggeringExpiry, setTriggeringExpiry] = useState(false);
+  const [claimingFaucet, setClaimingFaucet] = useState(false);
   const [shakeBoard, setShakeBoard] = useState(false);
   const [freshRevealTiles, setFreshRevealTiles] = useState<number[]>([]);
   const [activePlaybackTile, setActivePlaybackTile] = useState<number | null>(null);
@@ -454,6 +458,37 @@ export function BreachBoard({
       });
     }
     setTimeout(() => setFreshRevealTiles([]), 1200);
+  }
+
+  async function handleClaimFaucet() {
+    if (!address || !publicClient || !contractsReady) return;
+    sfx.click();
+    setClaimingFaucet(true);
+    const toastId = toast.loading("Minting 500 encrypted dCHIP on Sepolia...");
+    try {
+      const hash = await writeContractAsync({
+        address: CHIP_ADDRESS,
+        abi: DEADFALL_CHIP_ABI,
+        functionName: "faucet",
+        chainId: SEPOLIA_CHAIN_ID,
+      });
+      await publicClient.waitForTransactionReceipt({ hash });
+      sfx.intelSafe();
+      refresh();
+      toast.success("Minted 500 confidential dCHIP. Ready to breach.", {
+        id: toastId,
+        action: {
+          label: "Etherscan",
+          onClick: () => window.open(etherscanTxUrl(hash), "_blank"),
+        },
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message.slice(0, 110) : "Faucet transaction failed.", {
+        id: toastId,
+      });
+    } finally {
+      setClaimingFaucet(false);
+    }
   }
 
   async function handleLiveSepoliaBreach() {
@@ -1377,6 +1412,19 @@ export function BreachBoard({
                 Or practice zero-gas in Sim Range →
               </button>
             </div>
+          ) : balanceHandle ===
+              "0x0000000000000000000000000000000000000000000000000000000000000000" &&
+            !wrongChain &&
+            canRaid ? (
+            <button
+              type="button"
+              onClick={handleClaimFaucet}
+              disabled={claimingFaucet}
+              className="chamfer-sm mt-2 flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:opacity-45"
+            >
+              {claimingFaucet && <SpinnerGap className="h-4 w-4 animate-spin" />}
+              {claimingFaucet ? "Minting 500 dCHIP..." : "Step 1 · Claim 500 Free dCHIP"}
+            </button>
           ) : (
             <button
               type="button"

@@ -1,10 +1,29 @@
-# DEADFALL — Confidential 4×4 Heist Protocol
+<p align="center">
+  <img src="web/public/og-image.png" alt="DEADFALL — Confidential 4×4 Tactical Heist on Zama FHEVM" width="100%" />
+</p>
+
+# DEADFALL — Confidential 4×4 Tactical Heist
 
 **Submission for Zama Developer Program Mainnet Season 5: Confidential Gaming**
 
 > **Nobody knows the board. Raid paths stay encrypted. Triggered traps disarm silently inside encrypted state. Dying decrypts only the tiles you stepped on—exclusively to your wallet.**
 
-DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Zama FHEVM** (`@fhevm/solidity@0.13.4`), **OpenZeppelin Confidential Contracts** (`ERC7984`), and **Zama SDK v3** (`@zama-fhe/sdk@3.9.2` + `@zama-fhe/react-sdk@3.9.2`).
+DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Ethereum Sepolia** with **Zama FHEVM** (`@fhevm/solidity@0.13.4`), **OpenZeppelin Confidential Contracts** (`ERC7984`), and **Zama SDK v3** (`@zama-fhe/sdk@3.9.2` + `@zama-fhe/react-sdk@3.9.2`).
+
+---
+
+## Judge Quick-Start (Play & Verify in 60 Seconds)
+
+### Option A — Live Sepolia Testnet
+1. **Connect Wallet** (EIP-6963 auto-detects MetaMask, Rabby, Rainbow, Coinbase Wallet) on **Ethereum Sepolia** (`chainId: 11155111`).
+2. **Claim Free Confidential Stakes:** Click **Step 1 · Claim 500 Free dCHIP** (or `+ 500` in the top bar) to mint `500` encrypted `ERC-7984` `dCHIP` via `DeadfallChip.faucet()`.
+3. **Plot Your Encrypted Breach Vector:** Pick `01 · CITADEL` (Genesis RNG), click or drag **4 orthogonal tiles** starting on the outer perimeter (`0xF99F`) heading into the 2×2 center Core bay (`0x0660`), and optionally arm **Aegis Shield** (`+50%` stake to absorb and disarm 1 Deadfall).
+4. **Inspect Live Ciphertexts:** Click **X-Ray** to see live Sepolia `bytes32` handles (`initialTrapMask`, `trapMask`, `coreMask`, `potBalance`) locked to `Contract Only`.
+5. **Execute & Decrypt Personal Intel:** Click **Authorize & Breach** → confirm tx → click **Decrypt** on your raid record to grant an explicit EIP-712 permit and reveal *only* the tiles you reached, directly onto your tactical grid.
+6. **Verify Cryptographic Fairness:** Select **`04 · ARCHIVE`** (a pre-cracked & audited Sepolia vault) and click **KMS Proof** to inspect the on-chain `FHE.checkSignatures` proof showing `A1` disarmed during Raid #0 and the hidden Core proven at `C3`.
+
+### Option B — Zero-Gas Sim Range
+Click **Sim Range** in the top bar to play unlimited local rounds with bit-for-bit `Deadfall.sol` parity (mutating traps, Aegis Shield deflections, selective reveals, and post-crack truth maps) before connecting a wallet.
 
 ---
 
@@ -12,10 +31,10 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Za
 
 | Alternative | Why It Breaks DEADFALL |
 | --- | --- |
-| **Transparent EVM** | Board traps, core location, player routes, shield usage, and pot sizes are public on Etherscan—first viewer solves in 1 tx. |
-| **Commit-Reveal** | Requires a trusted dealer or interactive reveals. An honest board cannot mutate silently across independent, asynchronous raiders without revealing the full layout. |
-| **ZK Proofs Alone** | ZK proves statements about a witness someone *knows*. In **Genesis Mode**, zero humans hold the board witness; across both modes, consecutive unknown raiders mutate a shared hidden `trapMask` without knowing each other's moves. |
-| **Zama FHEVM (DEADFALL)** | On-chain FHE randomness (`FHE.randEuint8()`) generates a zero-human board; branchless `euint16` bitmask simulation mutates `trapMask` across asynchronous raids; `FHE.allow` grants selective personal intel only for reached tiles; `FHE.makePubliclyDecryptable` + `FHE.checkSignatures` proves fairness post-crack/expiry. |
+| **Transparent EVM** | Board traps, core coordinates, player raid routes, shield usage, and pot sizes are public on Etherscan—first viewer solves every vault in 1 tx. |
+| **Commit-Reveal** | Requires a trusted dealer or interactive reveals. An honest board cannot mutate silently across independent, asynchronous raiders without revealing the rest of the board. |
+| **ZK Proofs Alone** | ZK proves statements about a witness someone *knows*. In **Genesis Mode**, zero humans hold the board witness; across both modes, consecutive unknown raiders mutate a shared hidden `trapMask` without knowing each other's paths. |
+| **Zama FHEVM (DEADFALL)** | On-chain FHE randomness (`FHE.randEuint8()`) spawns zero-human boards; branchless `euint16` bitmask math mutates `trapMask` across asynchronous raids; `FHE.allow` grants selective personal intel only for reached tiles; `FHE.makePubliclyDecryptable` + `FHE.checkSignatures` proves fairness post-crack/expiry. |
 
 ---
 
@@ -24,7 +43,8 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Za
 ```
                          ┌──────────────────────────────────────────┐
                          │    Next.js 16 + @zama-fhe/react-sdk v3   │
-                         │  Breach Board · Architect Studio · X-Ray │
+                         │  Breach Ops · Architect Studio · X-Ray   │
+                         │      Sim Range · EIP-6963 Wallet HUD     │
                          └────────────────────┬─────────────────────┘
                                               │ TFHE WASM Encrypt / EIP-712 Permit
                                               ▼
@@ -46,7 +66,7 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Za
                                             └─────────────────────────────────────────┘
 ```
 
-### Core Contracts
+### Core Smart Contracts
 - [GridMath.sol](contracts/contracts/GridMath.sol): Branchless 4×4 `euint16` bitmask helpers (`isOneHot`, `isPerimeter`, `isInner`, `isOrthogonallyAdjacent`, `bitMaskFromIndex4`, `innerCoreFromIndex2`).
 - [DeadfallChip.sol](contracts/contracts/DeadfallChip.sol): OpenZeppelin `ERC7984` confidential game token (`dCHIP`, 6 decimals) with a 1-click Sepolia `faucet()` (`500 dCHIP`).
 - [Deadfall.sol](contracts/contracts/Deadfall.sol): Core heist engine supporting Mode A (Genesis zero-human RNG vaults), Mode B (Architect player-built encrypted vaults), single-transaction 4-step branchless raids with Aegis Shield absorption, ERC-7984 silent-zero payment verification, double-crack race protection, and two-step KMS signature-verified fairness audits (`finalizeCrack`, `triggerExpiryAudit`, `verifyVaultAudit`).
@@ -57,9 +77,9 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Za
 
 | State / Input | Type | Encrypted? | Who Can Decrypt (Active Vault) | Post-Crack / Expiry Audit |
 | --- | --- | --- | --- | --- |
-| `vault.initialTrapMask` | `euint16` | Yes | **Zero humans** (`allowThis` only) | `makePubliclyDecryptable` -> `FHE.checkSignatures` |
-| `vault.trapMask` (mutating) | `euint16` | Yes | **Zero humans** (`allowThis` only) | `makePubliclyDecryptable` -> `FHE.checkSignatures` |
-| `vault.coreMask` | `euint16` | Yes | **Zero humans** (`allowThis` only) | `makePubliclyDecryptable` -> `FHE.checkSignatures` |
+| `vault.initialTrapMask` | `euint16` | Yes | **Zero humans** (`allowThis` only) | `makePubliclyDecryptable` → `FHE.checkSignatures` |
+| `vault.trapMask` (mutating) | `euint16` | Yes | **Zero humans** (`allowThis` only) | `makePubliclyDecryptable` → `FHE.checkSignatures` |
+| `vault.coreMask` | `euint16` | Yes | **Zero humans** (`allowThis` only) | `makePubliclyDecryptable` → `FHE.checkSignatures` |
 | `vault.potBalance` | `euint64` | Yes | **Zero humans** (`allowThis` only) | Remains confidential (`ERC7984` payout) |
 | `raid.steps[0..3]` | `externalEuint16[4]` | Yes | Never stored; evaluated ephemerally | Never revealed |
 | `raid.useShield` | `externalEbool` | Yes | Never stored; fee computed via `FHE.select` | Never revealed |
@@ -70,9 +90,17 @@ DEADFALL is an asynchronous, confidential 4×4 tactical heist game built on **Za
 
 ---
 
+## Fairness & Verifiable Randomness
+
+- **Zero-Bias On-Chain RNG:** Genesis Vaults derive the hidden Core using `FHE.and(FHE.randEuint8(), 3)` mapped onto the 4 inner tiles `{B2, C2, B3, C3}` (`0x0660`), and draw up to 5 traps using `FHE.and(FHE.randEuint8(), 15)` (exact power-of-2 bitmasks = zero modulo bias), stripping any Core overlap branchlessly.
+- **Anti-Grief Architect Validation:** Architect Vaults validate `encCore` is 1-hot and inside `0x0660`; malformed cores branchlessly fall back to uniform on-chain FHE RNG so an Architect can never deploy an unsolvable board.
+- **KMS-Signed Post-Game Truth Map:** Once cracked (`finalizeCrack`) or expired (`triggerExpiryAudit`), `Deadfall.sol` calls `FHE.makePubliclyDecryptable` on `[initialTrapMask, trapMask, coreMask]`. Anyone can fetch threshold KMS signatures off-chain and call `verifyVaultAudit`, which enforces `FHE.checkSignatures` on-chain before permanently recording the plaintext board (tampered cleartexts revert).
+
+---
+
 ## Measured FHEVM HCU Budget
 
-Measured directly via `@fhevm/hardhat-plugin-v3`'s `fhevm.computeTransactionHCU()` against Zama's protocol limits (**20,000,000 global HCU**, **5,000,000 sequential HCU depth**):
+Measured directly via `@fhevm/hardhat-plugin-v3`'s `fhevm.computeTransactionHCU()` against Zama's protocol caps (**20,000,000 global HCU**, **5,000,000 sequential HCU depth**):
 
 | Operation | Global HCU | % of 20M Cap | Sequential HCU Depth | % of 5M Cap |
 | --- | ---: | ---: | ---: | ---: |
@@ -87,7 +115,7 @@ Measured directly via `@fhevm/hardhat-plugin-v3`'s `fhevm.computeTransactionHCU(
 
 ---
 
-## Deployed Sepolia Contracts (Verified)
+## Deployed Sepolia Contracts (Source-Verified)
 
 All contracts are live and source-verified on **Ethereum Sepolia** (`chainId: 11155111`):
 
@@ -97,14 +125,14 @@ All contracts are live and source-verified on **Ethereum Sepolia** (`chainId: 11
 | `Deadfall` (Core Heist Engine) | `0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749` | [View Verified Code ↗](https://sepolia.etherscan.io/address/0x3Cb0AAf9B09FD0bC3506b271deE536F21f794749#code) |
 
 ### Live Seeded Sepolia Vaults (Ready to Play & Audit)
-- **Vault #0 — Genesis (Rookie):** `10 dCHIP` entry / `100 dCHIP` seed pot · Zero-human on-chain FHE RNG ([tx ↗](https://sepolia.etherscan.io/tx/0xb01c6e323c733c650261ed084d715e2007d88e1c58b91605a2551201e0b3239d))
-- **Vault #1 — Genesis (Shadow):** `25 dCHIP` entry / `250 dCHIP` seed pot · Zero-human on-chain FHE RNG ([tx ↗](https://sepolia.etherscan.io/tx/0x5750993cf5f5ba71c29897a5159e240867da067509c81f6f0cef354f479a20fb))
-- **Vault #2 — Genesis (Black-Site):** `50 dCHIP` entry / `500 dCHIP` seed pot · Zero-human on-chain FHE RNG ([tx ↗](https://sepolia.etherscan.io/tx/0xb7e62bfd516aa770452b4c0305c156fb1aaccdbe51cb0384313121437a20b46a))
-- **Vault #3 — Audited Showcase Vault:** Pre-cracked & cryptographically verified via Zama KMS + `FHE.checkSignatures` (`status = AUDITED`, `initialTraps = 0x4243`, `remainingTraps = 0x4242` proving tile `A1` trap disarmed during Raid #0, `core = 0x0400` at tile `C3`).
+- **Vault #0 (`01 · CITADEL`) — Genesis RNG:** `10 dCHIP` entry / `100 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0xb01c6e323c733c650261ed084d715e2007d88e1c58b91605a2551201e0b3239d))
+- **Vault #1 (`02 · MERIDIAN`) — Genesis RNG:** `25 dCHIP` entry / `250 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0x5750993cf5f5ba71c29897a5159e240867da067509c81f6f0cef354f479a20fb))
+- **Vault #2 (`03 · BLACKBOX`) — Genesis RNG:** `50 dCHIP` entry / `500 dCHIP` seed pot ([tx ↗](https://sepolia.etherscan.io/tx/0xb7e62bfd516aa770452b4c0305c156fb1aaccdbe51cb0384313121437a20b46a))
+- **Vault #3 (`04 · ARCHIVE`) — Audited Showcase Vault:** Pre-cracked & cryptographically verified on Sepolia via Zama KMS + `FHE.checkSignatures` (`status = AUDITED`, `initialTraps = 0x4243`, `remainingTraps = 0x4242` proving tile `A1` disarmed during Raid #0, `core = 0x0400` at tile `C3`).
 
 ---
 
-## Local Development & Verification
+## Local Development & Testing
 
 ### 1. Smart Contracts & FHEVM Test Suite (`/contracts`)
 ```bash
@@ -114,7 +142,7 @@ npm run compile
 npm test
 ```
 
-All 8 automated FHEVM test suites verify:
+All 8 automated FHEVM test suites pass (`12s`), verifying:
 1. Faucet + Operator + Genesis Spawn (zero-bias RNG, zero core/trap overlap, zero human ACL)
 2. Architect Vault + Full Winning Raid (confidential jackpot transfer, post-win step halting)
 3. Shield Absorption + Persistent Mutating Traps across consecutive asynchronous raiders
@@ -138,14 +166,14 @@ npm run seed:sepolia
 cd web
 npm install
 cp .env.example .env.local
-# Populate NEXT_PUBLIC_CHIP_ADDRESS and NEXT_PUBLIC_DEADFALL_ADDRESS
+# Default Sepolia addresses are preconfigured in .env.example
 npm run dev
 ```
 
 ---
 
-## Security & Cryptographic Checklist
+## Security & Protocol Checklist
 - **Zero `@zama-fhe/relayer-sdk`:** Built exclusively on `@zama-fhe/sdk@3.9.2`, `@zama-fhe/react-sdk@3.9.2`, `@fhevm/solidity@0.13.4`, and `@fhevm/hardhat-plugin-v3@0.13.1`.
-- **Silent-Zero ERC-7984 Guard:** Every `confidentialTransferFrom` captures `actualTransferred` and gates raid execution on `FHE.eq(actualTransferred, expectedFee)`.
+- **Silent-Zero ERC-7984 Guard:** Every `confidentialTransferFrom` captures `actualTransferred` and gates raid execution on `FHE.eq(actualTransferred, expectedFee)`; the frontend also detects uninitialized `0` balance handles and prompts 1-click faucet minting before any raid tx.
 - **Explicit Permit Gating:** Frontend never triggers unsolicited wallet EIP-712 prompts on mount (`useHasPermit` + explicit user click via `useGrantPermit`).
 - **Checks-Effects-Interactions + `ReentrancyGuard`:** Vault state and raid records commit before external `confidentialTransfer` calls.

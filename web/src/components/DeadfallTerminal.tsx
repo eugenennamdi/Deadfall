@@ -140,6 +140,8 @@ export function DeadfallTerminal() {
                 transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
               >
                 <ArchitectStudio
+                  balanceHandle={balanceHandle}
+                  onOpenWalletModal={() => setWalletModalOpen(true)}
                   onVaultCreated={(newId) => {
                     if (newId !== undefined) setSelectedVaultId(newId);
                     setActiveTab("breach");
@@ -179,6 +181,7 @@ export function DeadfallTerminal() {
                   playMode={playMode}
                   vault={selectedVault}
                   vaultHandles={vaultHandles}
+                  balanceHandle={balanceHandle}
                   simVault={selectedSimVault}
                   onExecuteSimRaid={handleExecuteSimRaid}
                   onSwitchToSim={() => setPlayMode("sim")}

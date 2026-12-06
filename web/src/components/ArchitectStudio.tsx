@@ -14,6 +14,7 @@ import {
   CHIP_ADDRESS,
   DEADFALL_ABI,
   DEADFALL_ADDRESS,
+  DEADFALL_CHIP_ABI,
   SEPOLIA_CHAIN_ID,
   etherscanTxUrl,
   isConfiguredAddress,
@@ -25,6 +26,8 @@ import { useRefreshDeadfall } from "@/hooks/useDeadfallData";
 import { DeadfallTrapIcon, VaultCoreIcon } from "@/components/BrandAssets";
 
 interface ArchitectStudioProps {
+  balanceHandle: string | undefined;
+  onOpenWalletModal: () => void;
   onVaultCreated: (vaultId?: number) => void;
 }
 
@@ -35,7 +38,11 @@ const DURATION_PRESETS = [
   { label: "14 Days", seconds: 14 * 86400 },
 ] as const;
 
-export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
+export function ArchitectStudio({
+  balanceHandle,
+  onOpenWalletModal,
+  onVaultCreated,
+}: ArchitectStudioProps) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
@@ -51,9 +58,40 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
   const [seedPotStr, setSeedPotStr] = useState("100");
   const [durationSec, setDurationSec] = useState<number>(7 * 86400);
   const [submitting, setSubmitting] = useState(false);
+  const [claimingFaucet, setClaimingFaucet] = useState(false);
 
   const contractsReady = isConfiguredAddress(CHIP_ADDRESS) && isConfiguredAddress(DEADFALL_ADDRESS);
   const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
+
+  const needsInitialFaucet =
+    isConnected &&
+    !wrongChain &&
+    balanceHandle === "0x0000000000000000000000000000000000000000000000000000000000000000";
+
+  async function handleClaimFaucet() {
+    if (!address || !publicClient || !contractsReady) return;
+    sfx.click();
+    setClaimingFaucet(true);
+    const toastId = toast.loading("Minting 500 encrypted dCHIP on Sepolia...");
+    try {
+      const hash = await writeContractAsync({
+        address: CHIP_ADDRESS,
+        abi: DEADFALL_CHIP_ABI,
+        functionName: "faucet",
+        chainId: SEPOLIA_CHAIN_ID,
+      });
+      await publicClient.waitForTransactionReceipt({ hash });
+      sfx.intelSafe();
+      refresh();
+      toast.success("Minted 500 confidential dCHIP.", { id: toastId });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message.slice(0, 110) : "Faucet transaction failed.", {
+        id: toastId,
+      });
+    } finally {
+      setClaimingFaucet(false);
+    }
+  }
 
   const { data: isOperator, refetch: refetchOperator } = useConfidentialIsOperator(
     {
@@ -460,18 +498,31 @@ export function ArchitectStudio({ onVaultCreated }: ArchitectStudioProps) {
 
           <button
             type="button"
-            onClick={handleDeployVault}
-            disabled={!isConnected || wrongChain || !contractsReady || submitting}
+            onClick={() => {
+              if (!isConnected) {
+                sfx.click();
+                onOpenWalletModal();
+              } else if (needsInitialFaucet) {
+                void handleClaimFaucet();
+              } else {
+                void handleDeployVault();
+              }
+            }}
+            disabled={isConnected && (wrongChain || !contractsReady || submitting || claimingFaucet)}
             className="chamfer-sm flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:opacity-40"
           >
-            {submitting && <SpinnerGap className="h-4 w-4 animate-spin" />}
+            {(submitting || claimingFaucet) && <SpinnerGap className="h-4 w-4 animate-spin" />}
             {!isConnected
-              ? "Connect Wallet to Deploy"
+              ? "Connect Wallet"
               : wrongChain
                 ? "Switch to Sepolia"
-                : mode === "genesis"
-                  ? "Deploy Genesis Vault"
-                  : "Encrypt & Deploy Vault"}
+                : needsInitialFaucet
+                  ? claimingFaucet
+                    ? "Minting 500 dCHIP..."
+                    : "Step 1 · Claim 500 Free dCHIP"
+                  : mode === "genesis"
+                    ? "Deploy Genesis Vault"
+                    : "Encrypt & Deploy Vault"}
           </button>
         </div>
       </section>
