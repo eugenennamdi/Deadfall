@@ -8,7 +8,6 @@
   "scripts": {
     "compile": "hardhat build",
     "test": "hardhat test",
-    "test:sepolia": "hardhat test --network sepolia",
     "deploy:sepolia": "hardhat run deploy/01_deploy_deadfall.ts --network sepolia",
     "seed:sepolia": "hardhat run tasks/seedVaults.ts --network sepolia",
     "clean": "rm -rf ./artifacts ./cache ./coverage ./types ./typechain-types ./*.tsbuildinfo"

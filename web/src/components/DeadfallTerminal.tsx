@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useAccount } from "wagmi";
 import { toast } from "sonner";
 import { ArenaBackdropCanvas } from "@/components/ArenaBackdropCanvas";
 import { TopBar } from "@/components/TopBar";
@@ -14,6 +13,7 @@ import { FairnessAuditModal } from "@/components/FairnessAuditModal";
 import {
   useChipBalanceHandle,
   useMyVaultRaids,
+  useSepoliaWallet,
   useVaultActivity,
   useVaultHandles,
   useVaultList,
@@ -28,7 +28,7 @@ import {
 } from "@/lib/simEngine";
 
 export function DeadfallTerminal() {
-  const { address } = useAccount();
+  const { address } = useSepoliaWallet();
   const [playMode, setPlayMode] = useState<"sepolia" | "sim">("sepolia");
   const [activeTab, setActiveTab] = useState<"breach" | "architect">("breach");
   const [selectedVaultId, setSelectedVaultId] = useState<number | null>(null);
@@ -37,13 +37,21 @@ export function DeadfallTerminal() {
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [shieldAccent, setShieldAccent] = useState(false);
   const [auditWinningRaid, setAuditWinningRaid] = useState<RaidRecordData | undefined>(undefined);
+  const [intelVersion, setIntelVersion] = useState(0);
 
-  // Instant Sim Range local state
+  // Instant Sim Range local state (bankroll persists across board generations!)
   const [simVaults, setSimVaults] = useState<SimVault[]>(() => createInitialSimVaults());
+  const [simGeneration, setSimGeneration] = useState(0);
   const [selectedSimId, setSelectedSimId] = useState<number>(0);
   const [simBalance, setSimBalance] = useState<number>(500);
 
-  const { data: vaults = [], isLoading: vaultsLoading } = useVaultList();
+  const isSepoliaMode = playMode === "sepolia";
+  const {
+    data: vaults = [],
+    isLoading: vaultsLoading,
+    isError: vaultsError,
+    refetch: refetchVaults,
+  } = useVaultList(isSepoliaMode);
 
   useEffect(() => {
     if (selectedVaultId === null && vaults.length > 0) {
@@ -62,15 +70,19 @@ export function DeadfallTerminal() {
     [simVaults, selectedSimId],
   );
 
-  const { data: vaultHandles } = useVaultHandles(selectedVault ? selectedVault.id : null);
+  const { data: vaultHandles } = useVaultHandles(
+    isSepoliaMode && selectedVault ? selectedVault.id : null,
+    isSepoliaMode,
+  );
   const { data: vaultActivity = [] } = useVaultActivity(
-    playMode === "sepolia" && selectedVault ? selectedVault.id : null,
+    isSepoliaMode && selectedVault ? selectedVault.id : null,
+    isSepoliaMode,
   );
   const { data: myRaids = [], refetch: refetchRaids } = useMyVaultRaids(
-    playMode === "sepolia" && selectedVault ? selectedVault.id : null,
+    isSepoliaMode && selectedVault ? selectedVault.id : null,
     address,
   );
-  const { data: balanceHandle } = useChipBalanceHandle(address);
+  const { data: balanceHandle } = useChipBalanceHandle(isSepoliaMode ? address : undefined);
 
   function handleOpenAudit(winningRaid?: RaidRecordData) {
     setAuditWinningRaid(winningRaid);
@@ -97,9 +109,10 @@ export function DeadfallTerminal() {
 
   function handleResetSim() {
     setSimVaults(createInitialSimVaults());
+    setSimGeneration((g) => g + 1);
     setSelectedSimId(0);
-    setSimBalance(500);
-    toast.success("Fresh encrypted Sim Range boards generated.");
+    setSimBalance((b) => (b < 10 ? 500 : b));
+    toast.success("Fresh encrypted Sim Range boards generated (bankroll preserved).");
   }
 
   function handleNextSimVault() {
@@ -109,6 +122,11 @@ export function DeadfallTerminal() {
     } else {
       handleResetSim();
     }
+  }
+
+  function handleSimReload() {
+    setSimBalance((b) => b + 500);
+    toast.success("+500 Sim dCHIP credited");
   }
 
   const canvasAccent: "default" | "shield" | "audited" | "architect" =
@@ -132,10 +150,7 @@ export function DeadfallTerminal() {
             if (m === "sim") setActiveTab("breach");
           }}
           simBalance={simBalance}
-          onSimReload={() => {
-            setSimBalance((b) => b + 500);
-            toast.success("+500 Sim dCHIP credited");
-          }}
+          onSimReload={handleSimReload}
           xrayOpen={xrayOpen}
           onToggleXray={() => setXrayOpen((v) => !v)}
           activeTab={activeTab}
@@ -183,6 +198,7 @@ export function DeadfallTerminal() {
                   selectedVaultId={selectedVaultId}
                   selectedSimId={selectedSimId}
                   walletAddress={address}
+                  intelVersion={intelVersion}
                   onSelectVault={(id) => {
                     setSelectedVaultId(id);
                     setActiveTab("breach");
@@ -194,16 +210,22 @@ export function DeadfallTerminal() {
                 <BreachBoard
                   playMode={playMode}
                   vault={selectedVault}
+                  vaultsError={vaultsError}
+                  onRetryVaults={() => void refetchVaults()}
                   vaultHandles={vaultHandles}
                   vaultActivity={vaultActivity}
                   myRaids={myRaids}
                   onRefetchRaids={refetchRaids}
+                  onIntelSaved={() => setIntelVersion((v) => v + 1)}
                   balanceHandle={balanceHandle}
                   simVault={selectedSimVault}
+                  simBalance={simBalance}
+                  simGeneration={simGeneration}
                   hasMoreOpenSimVaults={simVaults.some((v) => !v.cracked && v.id !== selectedSimId)}
                   onExecuteSimRaid={handleExecuteSimRaid}
                   onExecuteRivalRaid={handleExecuteRivalSimRaid}
                   onNextSimVault={handleNextSimVault}
+                  onSimReload={handleSimReload}
                   onSwitchToSim={() => setPlayMode("sim")}
                   onOpenWalletModal={() => setWalletModalOpen(true)}
                   onOpenXray={() => setXrayOpen(true)}
@@ -219,7 +241,9 @@ export function DeadfallTerminal() {
       <CiphertextXRayDrawer
         open={xrayOpen}
         onClose={() => setXrayOpen(false)}
+        playMode={playMode}
         vault={selectedVault}
+        simVault={selectedSimVault}
         handles={vaultHandles}
         activity={vaultActivity}
         latestRaid={myRaids[0]}
@@ -231,7 +255,9 @@ export function DeadfallTerminal() {
         onClose={() => setAuditOpen(false)}
         vault={selectedVault}
         handles={vaultHandles}
+        activity={vaultActivity}
         winningRaid={auditWinningRaid}
+        onOpenWalletModal={() => setWalletModalOpen(true)}
       />
     </div>
   );

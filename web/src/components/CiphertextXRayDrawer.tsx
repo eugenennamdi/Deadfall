@@ -1,24 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { usePublicClient } from "wagmi";
 import { toast } from "sonner";
-import { ArrowSquareOut, Check, Copy, Eye, X } from "@phosphor-icons/react";
+import {
+  ArrowSquareOut,
+  Check,
+  Copy,
+  Eye,
+  ShieldCheck,
+  SpinnerGap,
+  X,
+} from "@phosphor-icons/react";
 import {
   CHIP_ADDRESS,
   CONTRACTS_READY,
   DEADFALL_ADDRESS,
+  SEPOLIA_CHAIN_ID,
+  ZAMA_ACL_ABI,
+  ZAMA_SEPOLIA_ACL_ADDRESS,
   etherscanAddressUrl,
   etherscanTxUrl,
   shortHex,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
-import type {
-  RaidRecordData,
-  VaultActivityEvent,
-  VaultHandlesData,
-  VaultSummaryData,
+import {
+  useSepoliaWallet,
+  type RaidRecordData,
+  type VaultActivityEvent,
+  type VaultHandlesData,
+  type VaultSummaryData,
 } from "@/hooks/useDeadfallData";
+import type { SimVault } from "@/lib/simEngine";
 import {
   Sheet,
   SheetClose,
@@ -30,14 +44,29 @@ import {
 interface CiphertextXRayDrawerProps {
   open: boolean;
   onClose: () => void;
+  playMode: "sepolia" | "sim";
   vault: VaultSummaryData | null;
+  simVault: SimVault;
   handles: VaultHandlesData | null | undefined;
   activity: VaultActivityEvent[];
   latestRaid: RaidRecordData | undefined;
   balanceHandle: string | undefined;
 }
 
-type AclBadgeKind = "locked" | "wallet" | "public" | "verified";
+type AclBadgeKind = "locked" | "wallet" | "public" | "verified" | "sim";
+
+interface LiveAclProbeResult {
+  vaultId: number;
+  corePublic: boolean;
+  trapsPublic: boolean;
+  potPublic: boolean;
+  seedPublic: boolean;
+  contractCanComputeCore: boolean;
+  creatorCanDecryptCore: boolean;
+  creatorCanDecryptPot: boolean;
+  viewerCanDecryptCore: boolean | null;
+  checkedAtBlock: bigint;
+}
 
 function AclBadge({ kind }: { kind: AclBadgeKind }) {
   const styles: Record<AclBadgeKind, { cls: string; label: string }> = {
@@ -56,6 +85,10 @@ function AclBadge({ kind }: { kind: AclBadgeKind }) {
     verified: {
       cls: "bg-[#22B573]/14 text-[#22B573] shadow-[0_0_0_1px_rgba(34,181,115,0.4)_inset]",
       label: "KMS Verified",
+    },
+    sim: {
+      cls: "bg-[#E5A00D]/14 text-[#F5CA5C] shadow-[0_0_0_1px_rgba(229,160,13,0.36)_inset]",
+      label: "Local Parity Sim",
     },
   };
   const cfg = styles[kind];
@@ -96,7 +129,7 @@ function HandleRow({
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-mono text-[11px]">
           <span className="font-semibold text-[#F1F4F8]">{label}</span>
-          <span className="text-[10px] text-[#6D7788]">{solidityType}</span>
+          <span className="text-[10px] text-[#828D9F]">{solidityType}</span>
         </div>
         <AclBadge kind={acl} />
       </div>
@@ -107,6 +140,7 @@ function HandleRow({
         <button
           type="button"
           onClick={copyHandle}
+          aria-label={`Copy ${label} bytes32 handle`}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] bg-[#141A24] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#1C2432] hover:text-[#F1F4F8] active:scale-[0.94]"
           title="Copy full bytes32 handle"
         >
@@ -142,20 +176,121 @@ function HandleRow({
 export function CiphertextXRayDrawer({
   open,
   onClose,
+  playMode,
   vault,
+  simVault,
   handles,
   activity,
   latestRaid,
   balanceHandle,
 }: CiphertextXRayDrawerProps) {
+  const { address } = useSepoliaWallet();
+  const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
   const [tab, setTab] = useState<"handles" | "why">("handles");
+  const [probingAcl, setProbingAcl] = useState(false);
+  const [aclProbe, setAclProbe] = useState<LiveAclProbeResult | null>(null);
 
+  useEffect(() => {
+    setAclProbe(null);
+  }, [vault?.id, handles?.trapMask, address]);
+
+  const isSim = playMode === "sim";
   const boardAcl: AclBadgeKind =
     vault?.status === 3
       ? "verified"
       : vault?.status === 1 || vault?.status === 2
         ? "public"
         : "locked";
+
+  async function handleRunLiveAclProbe() {
+    if (!publicClient || !vault || !handles) return;
+    sfx.click();
+    setProbingAcl(true);
+    try {
+      const baseCalls = [
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "isAllowedForDecryption" as const,
+          args: [handles.coreMask] as const,
+        },
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "isAllowedForDecryption" as const,
+          args: [handles.trapMask] as const,
+        },
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "isAllowedForDecryption" as const,
+          args: [handles.potBalance] as const,
+        },
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "isAllowedForDecryption" as const,
+          args: [handles.seedFunded] as const,
+        },
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "persistAllowed" as const,
+          args: [handles.coreMask, DEADFALL_ADDRESS] as const,
+        },
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "persistAllowed" as const,
+          args: [handles.coreMask, vault.creator] as const,
+        },
+        {
+          address: ZAMA_SEPOLIA_ACL_ADDRESS,
+          abi: ZAMA_ACL_ABI,
+          functionName: "persistAllowed" as const,
+          args: [handles.potBalance, vault.creator] as const,
+        },
+      ];
+
+      const [blockNumber, results] = await Promise.all([
+        publicClient.getBlockNumber(),
+        publicClient.multicall({
+          contracts: address
+            ? [
+                ...baseCalls,
+                {
+                  address: ZAMA_SEPOLIA_ACL_ADDRESS,
+                  abi: ZAMA_ACL_ABI,
+                  functionName: "persistAllowed" as const,
+                  args: [handles.coreMask, address] as const,
+                },
+              ]
+            : baseCalls,
+          allowFailure: false,
+        }),
+      ]);
+
+      setAclProbe({
+        vaultId: vault.id,
+        corePublic: Boolean(results[0]),
+        trapsPublic: Boolean(results[1]),
+        potPublic: Boolean(results[2]),
+        seedPublic: Boolean(results[3]),
+        contractCanComputeCore: Boolean(results[4]),
+        creatorCanDecryptCore: Boolean(results[5]),
+        creatorCanDecryptPot: Boolean(results[6]),
+        viewerCanDecryptCore: address ? Boolean(results[7]) : null,
+        checkedAtBlock: blockNumber,
+      });
+      sfx.intelSafe();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message.slice(0, 110) : "ACL RPC verification failed.",
+      );
+    } finally {
+      setProbingAcl(false);
+    }
+  }
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -169,14 +304,17 @@ export function CiphertextXRayDrawer({
               <SheetTitle className="font-display text-xs font-bold tracking-[0.14em] text-[#F1F4F8] uppercase">
                 Ciphertext X-Ray
               </SheetTitle>
-              <SheetDescription className="font-mono text-[10px] text-[#6D7788]">
-                Live Sepolia FHEVM bytes32 handles &amp; confidentiality model
+              <SheetDescription className="font-mono text-[10px] text-[#828D9F]">
+                {isSim
+                  ? `Sim Range Parity · SIM 0${simVault.id + 1} ${simVault.codename}`
+                  : "Live Sepolia FHEVM bytes32 handles & on-chain ACL proof"}
               </SheetDescription>
             </div>
           </div>
           <SheetClose asChild>
             <button
               type="button"
+              aria-label="Close Ciphertext X-Ray"
               onClick={() => sfx.click()}
               className="flex h-7 w-7 items-center justify-center rounded-[2px] bg-[#141A24] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#1C2432] hover:text-[#F1F4F8] active:scale-[0.95]"
             >
@@ -189,13 +327,14 @@ export function CiphertextXRayDrawer({
         <div className="grid grid-cols-2 gap-1 border-b border-white/[0.08] bg-[#080B10] px-4 py-2">
           {(
             [
-              { id: "handles", label: "Live Handles" },
+              { id: "handles", label: isSim ? "Sim Handles" : "Live Handles" },
               { id: "why", label: "Why Only FHE?" },
             ] as const
           ).map((t) => (
             <button
               key={t.id}
               type="button"
+              aria-pressed={tab === t.id}
               onClick={() => {
                 sfx.click();
                 setTab(t.id);
@@ -203,7 +342,7 @@ export function CiphertextXRayDrawer({
               className={`h-7 rounded-[2px] font-mono text-[10px] font-semibold tracking-wider uppercase transition-colors ${
                 tab === t.id
                   ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
-                  : "text-[#6D7788] hover:text-[#B8C2D1]"
+                  : "text-[#828D9F] hover:text-[#D5DDE8]"
               }`}
             >
               {t.label}
@@ -219,31 +358,37 @@ export function CiphertextXRayDrawer({
               </div>
               <div className="divide-y divide-white/[0.06] text-[10px]">
                 <div className="flex justify-between gap-2 py-1.5">
-                  <span className="text-[#6D7788]">Board Traps &amp; Core</span>
+                  <span className="text-[#828D9F]">Genesis Board (Mode A)</span>
                   <span className="text-right text-[#F1F4F8]">
                     Zero humans (<code className="text-[#E5A00D]">allowThis</code> only)
                   </span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
-                  <span className="text-[#6D7788]">Raid 4-Step Path</span>
+                  <span className="text-[#828D9F]">Architect Board (Mode B)</span>
+                  <span className="text-right text-[#F1F4F8]">
+                    Encrypted on submit · creator barred from raiding
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 py-1.5">
+                  <span className="text-[#828D9F]">Raid 4-Step Path</span>
                   <span className="text-right text-[#F1F4F8]">Encrypted calldata (never stored)</span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
-                  <span className="text-[#6D7788]">Aegis Shield Flag</span>
+                  <span className="text-[#828D9F]">Aegis Shield Flag</span>
                   <span className="text-right text-[#F1F4F8]">
                     Hidden via <code className="text-[#E5A00D]">FHE.select</code> fee
                   </span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
-                  <span className="text-[#6D7788]">Reached Tiles + Sonar</span>
+                  <span className="text-[#828D9F]">Reached Tiles + Sonar</span>
                   <span className="text-right text-[#22B573]">
                     Raider wallet ONLY (<code>FHE.allow</code>)
                   </span>
                 </div>
                 <div className="flex justify-between gap-2 py-1.5">
-                  <span className="text-[#6D7788]">Pot &amp; Jackpot</span>
+                  <span className="text-[#828D9F]">Pot &amp; Jackpot</span>
                   <span className="text-right text-[#22B573]">
-                    Confidential ERC-7984 <code>euint64</code>
+                    Confidential ERC-7984 <code>euint64</code> (<code className="text-[#E5A00D]">allowThis</code>)
                   </span>
                 </div>
               </div>
@@ -278,18 +423,167 @@ export function CiphertextXRayDrawer({
               <div className="rounded-[2px] bg-[#22B573]/10 p-3 shadow-[0_0_0_1px_rgba(34,181,115,0.35)_inset]">
                 <div className="font-semibold text-[#22B573]">Zama FHEVM (DEADFALL)</div>
                 <p className="mt-0.5 text-[10px] text-[#D5DDE8]">
-                  On-chain <code className="text-[#22B573]">FHE.randEuint8()</code> spawns
+                  On-chain <code className="text-[#22B573]">FHE.randEuint8(4/16)</code> spawns
                   zero-human boards; branchless <code className="text-[#22B573]">euint16</code>{" "}
-                  math mutates traps and computes per-raider{" "}
-                  <code className="text-[#22B573]">sonarTraps</code> (0–4) privately; KMS{" "}
+                  math mutates traps, refunds late raiders atomically, and computes private{" "}
+                  <code className="text-[#22B573]">sonarTraps</code> (0–4); KMS{" "}
                   <code className="text-[#22B573]">FHE.checkSignatures</code> proves fairness after
                   the heist.
                 </p>
               </div>
             </div>
           </div>
+        ) : isSim ? (
+          <div className="flex-1 space-y-5 overflow-y-auto p-4">
+            <div className="rounded-[2px] bg-[#E5A00D]/10 p-3 font-mono text-[10px] leading-relaxed text-[#F5CA5C] shadow-[0_0_0_1px_rgba(229,160,13,0.32)_inset]">
+              <strong>Sim Range Parity View:</strong> Showing simulated local{" "}
+              <code className="text-[#F1F4F8]">trapMask</code> handle rotations for{" "}
+              <strong>SIM 0{simVault.id + 1} · {simVault.codename}</strong>. Switch to{" "}
+              <strong>Sepolia</strong> in the top bar to inspect live on-chain FHEVM handles and run
+              the zero-gas Zama ACL Opacity Probe.
+            </div>
+
+            <div>
+              <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
+                SIM 0{simVault.id + 1} Current Handle
+              </div>
+              <HandleRow
+                label="trapMask"
+                solidityType="euint16 (sim)"
+                handle={simVault.currentTrapHandle}
+                acl="sim"
+              />
+            </div>
+
+            {simVault.raids.length > 0 && (
+              <div>
+                <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
+                  Simulated <span className="normal-case">trapMask</span> Handle Mutation Chain
+                </div>
+                <div className="space-y-1.5">
+                  {[...simVault.raids].reverse().map((r) => (
+                    <div
+                      key={r.raidId}
+                      className="rounded-[2px] bg-[#080B10] px-2.5 py-2 font-mono text-[10px] shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset]"
+                    >
+                      <div className="font-semibold text-[#F1F4F8]">
+                        Raid #{r.raidId} · {r.isRival ? "Rival Raider" : "Your Raid"}
+                      </div>
+                      <div className="truncate text-[#8B95A5] tabular-nums">
+                        {shortHex(r.trapHandleBefore, 6, 4)} → {shortHex(r.trapHandleAfter, 6, 4)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         ) : (
           <div className="flex-1 space-y-5 overflow-y-auto p-4">
+            {/* Live On-Chain Zama Sepolia ACL Opacity Probe */}
+            {vault && handles && (
+              <div className="rounded-[2px] bg-[#080B10] p-3 shadow-[0_0_0_1px_rgba(34,181,115,0.28)_inset]">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-display text-[11px] font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
+                      Live Sepolia ACL Opacity Proof
+                    </div>
+                    <p className="mt-0.5 font-mono text-[10px] text-[#8B95A5]">
+                      Query Zama&apos;s Sepolia ACL contract live (0 gas, no wallet needed)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleRunLiveAclProbe()}
+                    disabled={probingAcl}
+                    className="chamfer-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[#22B573] px-2.5 font-display text-[10px] font-bold tracking-[0.1em] text-[#07090C] uppercase transition-colors hover:bg-[#2BC781] disabled:opacity-50"
+                  >
+                    {probingAcl ? (
+                      <SpinnerGap className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ShieldCheck weight="bold" className="h-3.5 w-3.5" />
+                    )}
+                    {probingAcl ? "Querying" : "Verify ACL"}
+                  </button>
+                </div>
+
+                {aclProbe && aclProbe.vaultId === vault.id && (
+                  <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-2.5 font-mono text-[10px] tabular-nums">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#8B95A5]">Deadfall.sol compute ACL (coreMask)</span>
+                      <span className="font-semibold text-[#22B573]">
+                        {aclProbe.contractCanComputeCore ? "ALLOWED (true)" : "false"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#8B95A5]">Creator decrypt ACL (coreMask)</span>
+                      <span
+                        className={
+                          !aclProbe.creatorCanDecryptCore
+                            ? "font-semibold text-[#22B573]"
+                            : "text-[#F27A7A]"
+                        }
+                      >
+                        {aclProbe.creatorCanDecryptCore ? "ALLOWED" : "DENIED (false)"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#8B95A5]">Creator decrypt ACL (potBalance)</span>
+                      <span
+                        className={
+                          !aclProbe.creatorCanDecryptPot
+                            ? "font-semibold text-[#22B573]"
+                            : "text-[#F27A7A]"
+                        }
+                      >
+                        {aclProbe.creatorCanDecryptPot ? "ALLOWED" : "DENIED (false)"}
+                      </span>
+                    </div>
+                    {aclProbe.viewerCanDecryptCore !== null && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-[#8B95A5]">Your wallet ACL (coreMask)</span>
+                        <span
+                          className={
+                            !aclProbe.viewerCanDecryptCore
+                              ? "font-semibold text-[#22B573]"
+                              : "text-[#F27A7A]"
+                          }
+                        >
+                          {aclProbe.viewerCanDecryptCore ? "ALLOWED" : "DENIED (false)"}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#8B95A5]">Public decrypt (core / traps)</span>
+                      <span className="font-semibold text-[#E5A00D]">
+                        {aclProbe.corePublic || aclProbe.trapsPublic
+                          ? "UNLOCKED (Audited/Pending)"
+                          : "SEALED (false)"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#8B95A5]">Public decrypt (potBalance / seedFunded)</span>
+                      <span className="text-[#D5DDE8]">
+                        {aclProbe.potPublic ? "true" : "false"} /{" "}
+                        <span className="text-[#22B573]">{aclProbe.seedPublic ? "true" : "false"}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-white/[0.06] pt-1.5 text-[9px] text-[#828D9F]">
+                      <span>Sepolia Block #{aclProbe.checkedAtBlock.toString()}</span>
+                      <a
+                        href={etherscanAddressUrl(ZAMA_SEPOLIA_ACL_ADDRESS)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-[#22B573] hover:underline"
+                      >
+                        Zama ACL Contract <ArrowSquareOut className="h-2.5 w-2.5" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Vault Encrypted State */}
             <div>
               <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#8B95A5] uppercase">
@@ -327,9 +621,15 @@ export function CiphertextXRayDrawer({
                     handle={handles.isCracked}
                     acl="locked"
                   />
+                  <HandleRow
+                    label="seedFunded"
+                    solidityType="ebool"
+                    handle={handles.seedFunded}
+                    acl="public"
+                  />
                 </div>
               ) : (
-                <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
+                <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#828D9F] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
                   Select a vault to inspect its live FHE handles.
                 </div>
               )}
@@ -339,7 +639,7 @@ export function CiphertextXRayDrawer({
             {activity.length > 0 && (
               <div>
                 <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
-                  On-Chain trapMask Handle Mutation Chain
+                  On-Chain <span className="normal-case">trapMask</span> Handle Mutation Chain
                 </div>
                 <div className="space-y-1.5">
                   {activity.map((ev, idx) => (
@@ -356,7 +656,11 @@ export function CiphertextXRayDrawer({
                             ? "Vault Spawned"
                             : ev.kind === "audited"
                               ? "KMS Proof Verified"
-                              : `Raid #${ev.raidId} · ${ev.actor ? shortHex(ev.actor, 4, 3) : ""}`}
+                              : ev.kind === "crackFinalized"
+                                ? `Crack Finalized · Raid #${ev.raidId}`
+                                : ev.kind === "expiryTriggered"
+                                  ? "Expiry Settled"
+                                  : `Raid #${ev.raidId} · ${ev.actor ? shortHex(ev.actor, 4, 3) : ""}`}
                         </div>
                         <div className="truncate text-[#8B95A5] tabular-nums">
                           {ev.trapHandle
@@ -364,7 +668,7 @@ export function CiphertextXRayDrawer({
                             : `Block #${ev.blockNumber.toString()}`}
                         </div>
                       </div>
-                      <ArrowSquareOut className="h-3.5 w-3.5 shrink-0 text-[#6D7788]" />
+                      <ArrowSquareOut className="h-3.5 w-3.5 shrink-0 text-[#828D9F]" />
                     </a>
                   ))}
                 </div>
@@ -410,7 +714,7 @@ export function CiphertextXRayDrawer({
                   />
                 </div>
               ) : (
-                <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#6D7788] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
+                <div className="rounded-[2px] bg-[#080B10] p-4 font-mono text-[11px] text-[#828D9F] shadow-[0_0_0_1px_rgba(241,244,248,0.06)_inset]">
                   Execute a raid on this vault to inspect your selective{" "}
                   <code className="text-[#E5A00D]">FHE.allow</code> intel &amp; sonar handles live.
                 </div>
@@ -431,30 +735,30 @@ export function CiphertextXRayDrawer({
               </div>
             )}
 
-            {/* Measured HCU Budget */}
+            {/* Measured HCU Budget (v3 Exact Measurements) */}
             <div className="border-t border-white/[0.08] pt-3.5">
               <div className="mb-2 font-mono text-[10px] font-semibold tracking-wider text-[#E5A00D] uppercase">
-                Measured FHEVM HCU Budget
+                Measured FHEVM HCU Budget (v3)
               </div>
               <div className="space-y-1.5 font-mono text-[10px] text-[#B8C2D1] tabular-nums">
                 <div className="flex justify-between">
-                  <span className="text-[#6D7788]">createGenesisVault</span>
-                  <span>2.18M global · 0.37M depth</span>
+                  <span className="text-[#828D9F]">createGenesisVault</span>
+                  <span>2.12M global · 0.37M depth</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#6D7788]">createArchitectVault</span>
-                  <span>3.13M global · 0.38M depth</span>
+                  <span className="text-[#828D9F]">createArchitectVault</span>
+                  <span>3.38M global · 0.38M depth</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#6D7788]">raidVault (4-step + Sonar)</span>
-                  <span className="font-semibold text-[#F1F4F8]">7.64M / 20M · 1.57M / 5M</span>
+                  <span className="text-[#828D9F]">raidVault (4-step + Sonar)</span>
+                  <span className="font-semibold text-[#F1F4F8]">7.61M / 20M · 1.54M / 5M</span>
                 </div>
               </div>
             </div>
 
             {/* Verified Sepolia Etherscan Links */}
             <div className="space-y-2 border-t border-white/[0.08] pt-3.5">
-              <div className="font-mono text-[10px] font-semibold tracking-wider text-[#6D7788] uppercase">
+              <div className="font-mono text-[10px] font-semibold tracking-wider text-[#828D9F] uppercase">
                 Verified Sepolia Contracts
               </div>
               {CONTRACTS_READY && (

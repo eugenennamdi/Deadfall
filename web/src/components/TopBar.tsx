@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useAccount, useChainId } from "wagmi";
 import { useConfidentialBalance, useGrantPermit, useHasPermit } from "@zama-fhe/react-sdk";
 import { toast } from "sonner";
 import {
@@ -19,11 +18,14 @@ import {
   CONTRACTS_READY,
   DEADFALL_ADDRESS,
   DCHIP_DECIMALS,
-  SEPOLIA_CHAIN_ID,
   formatDchip,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
-import { useDeadfallFaucet, useDeadfallOperator } from "@/hooks/useDeadfallData";
+import {
+  useDeadfallFaucet,
+  useDeadfallOperator,
+  useSepoliaWallet,
+} from "@/hooks/useDeadfallData";
 import { DeadfallLogo, DchipIcon, EthereumIcon } from "@/components/BrandAssets";
 import { WalletControl } from "@/components/WalletControl";
 
@@ -46,7 +48,12 @@ const NAV_TABS = [
 ] as const;
 
 function DecryptedBalanceValue({ account }: { account: `0x${string}` }) {
-  const { data: balance, isLoading, isError } = useConfidentialBalance({
+  const {
+    data: balance,
+    isLoading,
+    isError,
+    refetch,
+  } = useConfidentialBalance({
     address: CHIP_ADDRESS,
     account,
   });
@@ -59,7 +66,20 @@ function DecryptedBalanceValue({ account }: { account: `0x${string}` }) {
       </span>
     );
   }
-  if (isError) return <span className="font-mono text-xs text-[#E04646]">Retry</span>;
+  if (isError) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          sfx.click();
+          void refetch();
+        }}
+        className="font-mono text-xs font-semibold text-[#F27A7A] underline underline-offset-2 hover:text-[#F87171]"
+      >
+        Retry
+      </button>
+    );
+  }
   return (
     <span className="font-display text-sm font-bold tracking-wide text-[#F1F4F8] tabular-nums">
       {formatDchip(balance ?? 0n, DCHIP_DECIMALS)}
@@ -80,8 +100,7 @@ export function TopBar({
   walletModalOpen,
   onWalletModalOpenChange,
 }: TopBarProps) {
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  const { address, isConnected, wrongChain } = useSepoliaWallet();
   const { claimFaucet, minting, mintedFlash } = useDeadfallFaucet();
   const operator = useDeadfallOperator(playMode === "sepolia");
 
@@ -90,9 +109,9 @@ export function TopBar({
     setMuted(sfx.isMuted());
   }, []);
 
-  const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
   const permitTargets = CONTRACTS_READY ? [CHIP_ADDRESS, DEADFALL_ADDRESS] : [];
-  const showSepoliaBankroll = playMode === "sepolia" && isConnected && !wrongChain && CONTRACTS_READY;
+  const showSepoliaBankroll =
+    playMode === "sepolia" && isConnected && !wrongChain && CONTRACTS_READY;
 
   const { data: hasPermit } = useHasPermit(
     { contractAddresses: permitTargets },
@@ -138,15 +157,16 @@ export function TopBar({
           <button
             key={opt.id}
             type="button"
+            aria-pressed={active}
             onClick={() => switchMode(opt.id)}
             className={`relative inline-flex items-center gap-1 rounded-[1px] font-mono text-[10px] font-semibold tracking-[0.12em] uppercase transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] ${
-              compact ? "h-6 px-2" : "h-7 gap-1.5 px-2.5"
+              compact ? "h-7 px-2.5" : "h-7 gap-1.5 px-2.5"
             } ${
               active
                 ? opt.id === "sim"
                   ? "text-[#E5A00D]"
                   : "text-[#F1F4F8]"
-                : "text-[#6D7788] hover:text-[#B8C2D1]"
+                : "text-[#828D9F] hover:text-[#D5DDE8]"
             }`}
           >
             {active &&
@@ -172,7 +192,7 @@ export function TopBar({
             {opt.id === "sepolia" && (
               <EthereumIcon
                 className={`relative z-10 shrink-0 ${compact ? "h-3 w-2" : "h-3.5 w-2.5"} ${
-                  active ? "text-[#B8C4F0]" : "text-[#535D6E]"
+                  active ? "text-[#B8C4F0]" : "text-[#6D7788]"
                 }`}
               />
             )}
@@ -185,7 +205,7 @@ export function TopBar({
 
   const renderSimBankroll = (compact: boolean) => (
     <div className="flex items-center gap-1 rounded-[2px] bg-[#0C1017] p-0.5 shadow-[0_0_0_1px_rgba(229,160,13,0.28)_inset]">
-      <div className={`flex items-center gap-1.5 ${compact ? "h-6 px-2" : "h-7 px-2.5"}`}>
+      <div className={`flex items-center gap-1.5 ${compact ? "h-7 px-2" : "h-7 px-2.5"}`}>
         <DchipIcon className={compact ? "h-3 w-3 text-[#E5A00D]" : "h-3.5 w-3.5 text-[#E5A00D]"} />
         <span
           className={`font-display font-bold text-[#F1F4F8] tabular-nums ${
@@ -206,7 +226,7 @@ export function TopBar({
         }}
         title="Add 500 Sim dCHIP"
         className={`inline-flex items-center gap-0.5 rounded-[1px] bg-[#E5A00D]/16 font-mono text-[10px] font-bold text-[#E5A00D] transition-colors hover:bg-[#E5A00D]/26 active:scale-[0.96] ${
-          compact ? "h-6 px-1.5" : "h-7 px-2"
+          compact ? "h-7 px-2" : "h-7 px-2"
         }`}
       >
         <Plus weight="bold" className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} />
@@ -248,7 +268,7 @@ export function TopBar({
       disabled={minting}
       title="Mint 500 confidential ERC-7984 dCHIP on Sepolia"
       className={`inline-flex items-center gap-1 rounded-[1px] bg-[#E5A00D]/16 font-mono font-bold text-[#E5A00D] transition-[transform,background-color] duration-150 hover:bg-[#E5A00D]/26 active:scale-[0.96] disabled:opacity-50 ${
-        compact ? "h-6 px-2 text-[10px]" : "h-7 px-2.5 text-[11px]"
+        compact ? "h-7 px-2 text-[10px]" : "h-7 px-2.5 text-[11px]"
       }`}
     >
       {minting ? (
@@ -286,12 +306,13 @@ export function TopBar({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={() => {
                     if (!active) sfx.click();
                     onSelectTab(tab.id);
                   }}
                   className={`relative inline-flex h-10 items-center font-display text-xs font-bold tracking-[0.16em] uppercase transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] ${
-                    active ? "text-[#F1F4F8]" : "text-[#6D7788] hover:text-[#C4CDD8]"
+                    active ? "text-[#F1F4F8]" : "text-[#828D9F] hover:text-[#D5DDE8]"
                   }`}
                 >
                   {tab.label}
@@ -324,6 +345,7 @@ export function TopBar({
           <button
             type="button"
             onClick={toggleAudio}
+            aria-pressed={!muted}
             aria-label={muted ? "Unmute audio" : "Mute audio"}
             title={muted ? "Enable audio cues" : "Mute audio cues"}
             className="flex h-8 w-8 items-center justify-center rounded-[2px] bg-[#0C1017] text-[#8B95A5] shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#141A24] hover:text-[#F1F4F8] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.95]"
@@ -337,7 +359,7 @@ export function TopBar({
                   exit={{ opacity: 0, scale: 0.3, filter: "blur(3px)" }}
                   transition={{ duration: 0.14 }}
                 >
-                  <SpeakerSlash className="h-4 w-4 text-[#5A6577]" />
+                  <SpeakerSlash className="h-4 w-4 text-[#6D7788]" />
                 </motion.span>
               ) : (
                 <motion.span
@@ -355,15 +377,16 @@ export function TopBar({
 
           <button
             type="button"
+            aria-pressed={xrayOpen}
             onClick={() => {
               sfx.click();
               onToggleXray();
             }}
-            title="Inspect live Sepolia FHEVM bytes32 handles and ACL state"
+            title="Inspect FHEVM bytes32 handles, live ACL verification, and mutation chain"
             className={`inline-flex h-8 items-center gap-1 rounded-[2px] px-2 font-mono text-[10px] font-semibold tracking-[0.1em] uppercase transition-[transform,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.96] sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${
               xrayOpen
                 ? "bg-[#E5A00D]/16 text-[#E5A00D] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
-                : "bg-[#0C1017] text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] hover:bg-[#141A24] hover:text-[#F1F4F8]"
+                : "bg-[#0C1017] text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] hover:bg-[#141A24] hover:text-[#F1F4F8]"
             }`}
           >
             <Eye weight={xrayOpen ? "fill" : "regular"} className="h-3.5 w-3.5" />
@@ -392,14 +415,15 @@ export function TopBar({
               <button
                 key={tab.id}
                 type="button"
+                aria-current={activeTab === tab.id ? "page" : undefined}
                 onClick={() => {
                   sfx.click();
                   onSelectTab(tab.id);
                 }}
-                className={`h-6 rounded-[1px] px-2.5 font-display text-[10px] font-bold tracking-[0.12em] uppercase ${
+                className={`h-7 rounded-[1px] px-2.5 font-display text-[10px] font-bold tracking-[0.12em] uppercase ${
                   activeTab === tab.id
                     ? "bg-[#18202D] text-[#F1F4F8] shadow-[0_0_0_1px_rgba(229,160,13,0.45)_inset]"
-                    : "text-[#6D7788]"
+                    : "text-[#828D9F]"
                 }`}
               >
                 {tab.label}
@@ -411,7 +435,7 @@ export function TopBar({
 
       {/* Connected Sepolia Mobile & Tablet Bankroll Strip */}
       {showSepoliaBankroll && (
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#0A0D13] px-3 py-1 lg:hidden">
+        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#0A0D13] px-3 py-1.5 lg:hidden">
           {renderSepoliaBalanceContent()}
           {renderFaucetButton(true)}
         </div>

@@ -27,7 +27,7 @@ export const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "chamfer-md pointer-events-auto relative w-full max-w-lg",
+          "chamfer-md pointer-events-auto relative max-h-[90dvh] w-full max-w-lg overflow-y-auto",
           "bg-[#0C1017] text-[#F1F4F8] outline-none",
           "shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset,0_32px_96px_-16px_rgba(0,0,0,0.95)]",
           "data-[state=open]:animate-[df-modal-in_200ms_cubic-bezier(0.23,1,0.32,1)_forwards]",

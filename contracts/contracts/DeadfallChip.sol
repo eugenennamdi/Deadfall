@@ -17,7 +17,7 @@ contract DeadfallChip is ERC7984, ZamaEthereumConfig {
     constructor() ERC7984("Deadfall Chip", "dCHIP", "") {}
 
     /// @notice Mints 500 encrypted dCHIP directly to the caller for frictionless testnet play.
-    /// @dev ponytail: Unlimited testnet faucet so judges never hit cooldown locks; gate/remove for mainnet.
+    /// @dev Uncapped testnet faucet for evaluator convenience; gate or remove before mainnet deployment.
     function faucet() external returns (euint64 minted) {
         minted = _mint(msg.sender, FHE.asEuint64(FAUCET_AMOUNT));
         emit FaucetClaimed(msg.sender, minted);

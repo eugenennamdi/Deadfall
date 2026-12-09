@@ -18,6 +18,7 @@ interface VaultLobbyProps {
   selectedVaultId: number | null;
   selectedSimId: number;
   walletAddress: string | undefined;
+  intelVersion: number;
   onSelectVault: (vaultId: number) => void;
   onSelectSimVault: (simId: number) => void;
   onResetSim: () => void;
@@ -48,20 +49,20 @@ function formatRemaining(expiresAt: number, nowSec: number): string {
 interface VaultCardModel {
   id: number;
   selected: boolean;
-  accentGreen: boolean;
+  accentTone: "green" | "crimson" | "amber";
   eyebrow: string;
   title: string;
   potLabel: string;
   entryLabel: string;
   statusLabel: string;
-  statusTone: "green" | "amber" | "muted";
+  statusTone: "green" | "amber" | "crimson" | "muted";
   showClock?: boolean;
   showCheck?: boolean;
   raidCount: number;
   mapped: number;
   showProgress: boolean;
   footerRight: string;
-  footerRightTone: "green" | "bright" | "muted";
+  footerRightTone: "green" | "crimson" | "bright" | "muted";
   onSelect: () => void;
 }
 
@@ -73,12 +74,14 @@ export function VaultLobby({
   selectedVaultId,
   selectedSimId,
   walletAddress,
+  intelVersion,
   onSelectVault,
   onSelectSimVault,
   onResetSim,
 }: VaultLobbyProps) {
   const [filter, setFilter] = useState<"all" | "active" | "audited">("all");
   const nowSec = useNowSec(15_000);
+  void intelVersion; // Triggers re-read of localStorage intel counters after decryption
 
   const showFilter = playMode === "sepolia" && vaults.length > 5;
   const visibleSepolia = showFilter
@@ -94,19 +97,29 @@ export function VaultLobby({
           return {
             id: sv.id,
             selected: sv.id === selectedSimId,
-            accentGreen: sv.cracked,
+            accentTone: sv.cracked ? (sv.crackedByRival ? "crimson" : "green") : "amber",
             eyebrow: `SIM 0${sv.id + 1}`,
             title: sv.codename,
             potLabel: String(sv.potBalance),
-            entryLabel: sv.cracked ? "Cracked" : `${sv.entryFee} entry`,
-            statusLabel: sv.cracked ? "Cracked" : "Ready",
-            statusTone: sv.cracked ? "green" : "amber",
-            showCheck: sv.cracked,
+            entryLabel: sv.cracked
+              ? sv.crackedByRival
+                ? "Rival Won"
+                : "Paid Out"
+              : `${sv.entryFee} entry`,
+            statusLabel: sv.cracked ? (sv.crackedByRival ? "Rival" : "Cracked") : "Ready",
+            statusTone: sv.cracked ? (sv.crackedByRival ? "crimson" : "green") : "amber",
+            showCheck: sv.cracked && !sv.crackedByRival,
             raidCount: sv.raids.length,
             mapped,
             showProgress: !sv.cracked,
             footerRight: sv.cracked ? "Revealed" : `${mapped}/16 mapped`,
-            footerRightTone: sv.cracked ? "green" : mapped > 0 ? "bright" : "muted",
+            footerRightTone: sv.cracked
+              ? sv.crackedByRival
+                ? "crimson"
+                : "green"
+              : mapped > 0
+                ? "bright"
+                : "muted",
             onSelect: () => {
               if (sv.id !== selectedSimId) sfx.click();
               onSelectSimVault(sv.id);
@@ -122,11 +135,11 @@ export function VaultLobby({
           return {
             id: v.id,
             selected: v.id === selectedVaultId,
-            accentGreen: v.status === 3,
+            accentTone: v.status === 3 ? "green" : "amber",
             eyebrow: `${String(v.id + 1).padStart(2, "0")} · ${v.mode === 0 ? "Genesis" : "Architect"}`,
             title: getVaultCodename(v.id, v.mode, v.status),
             potLabel: v.status === 0 && v.raidCount > 0 ? `${potFormatted}+` : potFormatted,
-            entryLabel: `${formatDchip(v.entryFee)} entry`,
+            entryLabel: v.status === 3 ? "Paid Out" : `${formatDchip(v.entryFee)} entry`,
             statusLabel:
               v.status === 3
                 ? "Verified"
@@ -161,11 +174,20 @@ export function VaultLobby({
         });
 
   const statusToneClass = (tone: VaultCardModel["statusTone"]) =>
-    tone === "green" ? "text-[#22B573]" : tone === "amber" ? "text-[#E5A00D]" : "text-[#8B95A5]";
+    tone === "green"
+      ? "text-[#22B573]"
+      : tone === "crimson"
+        ? "text-[#F27A7A]"
+        : tone === "amber"
+          ? "text-[#E5A00D]"
+          : "text-[#8B95A5]";
+
+  const accentBgClass = (tone: VaultCardModel["accentTone"]) =>
+    tone === "green" ? "bg-[#22B573]" : tone === "crimson" ? "bg-[#E04646]" : "bg-[#E5A00D]";
 
   return (
     <>
-      {/* Mobile Compact Horizontal Swipe Strip (< lg) — keeps 4×4 board above the fold */}
+      {/* Mobile Compact Horizontal Swipe Strip (< lg) */}
       <div aria-label="Vault selector" className="w-full lg:hidden">
         <div className="no-scrollbar flex snap-x snap-mandatory items-stretch gap-2 overflow-x-auto pb-0.5">
           {playMode === "sepolia" && isLoading
@@ -179,8 +201,9 @@ export function VaultLobby({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={item.selected ? "true" : undefined}
                   onClick={item.onSelect}
-                  className={`chamfer-sm relative flex min-w-[144px] shrink-0 snap-start flex-col justify-between px-3 py-1.5 text-left transition-[transform,background-color,box-shadow] duration-150 active:scale-[0.98] ${
+                  className={`chamfer-sm relative flex min-w-[148px] shrink-0 snap-start flex-col justify-between px-3 py-1.5 text-left transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A00D] focus-visible:ring-inset active:scale-[0.98] ${
                     item.selected
                       ? "bg-[#121721] shadow-[0_0_0_1px_rgba(229,160,13,0.55)_inset]"
                       : "bg-[#0B0E15] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]"
@@ -188,15 +211,15 @@ export function VaultLobby({
                 >
                   {item.selected && (
                     <span
-                      className={`absolute inset-x-0 top-0 h-[2px] ${
-                        item.accentGreen ? "bg-[#22B573]" : "bg-[#E5A00D]"
-                      }`}
+                      className={`absolute inset-x-0 top-0 h-[2px] ${accentBgClass(item.accentTone)}`}
                     />
                   )}
                   <div className="flex items-center justify-between gap-2 font-mono text-[9px]">
-                    <span className="text-[#7D8796]">{item.eyebrow}</span>
+                    <span className="text-[#8B95A5]">{item.eyebrow}</span>
                     {item.statusTone !== "muted" && (
-                      <span className={`font-semibold uppercase ${statusToneClass(item.statusTone)}`}>
+                      <span
+                        className={`font-semibold uppercase ${statusToneClass(item.statusTone)}`}
+                      >
                         {item.statusLabel}
                       </span>
                     )}
@@ -206,7 +229,9 @@ export function VaultLobby({
                   </div>
                   <div className="mt-0.5 flex items-baseline justify-between font-mono text-[10px] tabular-nums">
                     <span className="font-bold text-[#E5A00D]">{item.potLabel} dCHIP</span>
-                    <span className="text-[#6D7788]">{item.entryLabel.replace(" entry", " in")}</span>
+                    <span className="text-[#828D9F]">
+                      {item.entryLabel.replace(" entry", " in")}
+                    </span>
                   </div>
                 </button>
               ))}
@@ -218,7 +243,7 @@ export function VaultLobby({
                 sfx.click();
                 onResetSim();
               }}
-              className="flex min-w-[84px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-[2px] bg-[#0C1017] px-2.5 py-2 font-mono text-[9px] font-semibold tracking-wider text-[#8B95A5] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] active:scale-[0.97]"
+              className="flex min-w-[84px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-[2px] bg-[#0C1017] px-2.5 py-2 font-mono text-[9px] font-semibold tracking-wider text-[#B8C2D1] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] active:scale-[0.97]"
             >
               <ArrowClockwise weight="bold" className="h-3.5 w-3.5 text-[#E5A00D]" />
               Reset
@@ -237,7 +262,7 @@ export function VaultLobby({
             <h2 className="font-display text-xs font-bold tracking-[0.16em] text-[#F1F4F8] uppercase">
               {playMode === "sim" ? "Sim Vaults" : "Vaults"}
             </h2>
-            <span className="font-mono text-[10px] text-[#6D7788] tabular-nums">
+            <span className="font-mono text-[10px] text-[#828D9F] tabular-nums">
               {playMode === "sim" ? "Local Parity" : `${vaults.length} on Sepolia`}
             </span>
           </div>
@@ -261,7 +286,7 @@ export function VaultLobby({
                   className={`py-1 font-mono text-[10px] font-semibold tracking-wider uppercase transition-colors ${
                     filter === tab.key
                       ? "bg-[#171E2C] text-[#F1F4F8]"
-                      : "text-[#6D7788] hover:text-[#B8C2D1]"
+                      : "text-[#828D9F] hover:text-[#D5DDE8]"
                   }`}
                 >
                   {tab.label}
@@ -283,8 +308,9 @@ export function VaultLobby({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={item.selected ? "true" : undefined}
                   onClick={item.onSelect}
-                  className={`chamfer-sm relative w-full overflow-hidden p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.985] ${
+                  className={`chamfer-sm relative w-full overflow-hidden p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A00D] focus-visible:ring-inset active:scale-[0.985] ${
                     item.selected
                       ? "bg-[#121721] shadow-[0_0_0_1px_rgba(229,160,13,0.48)_inset]"
                       : "bg-[#0B0E15] shadow-[0_0_0_1px_rgba(241,244,248,0.07)_inset] hover:bg-[#101520]"
@@ -294,14 +320,12 @@ export function VaultLobby({
                     <motion.span
                       layoutId="sector-left-bar"
                       transition={{ type: "spring", duration: 0.28, bounce: 0.1 }}
-                      className={`absolute inset-y-0 left-0 w-[2.5px] ${
-                        item.accentGreen ? "bg-[#22B573]" : "bg-[#E5A00D]"
-                      }`}
+                      className={`absolute inset-y-0 left-0 w-[2.5px] ${accentBgClass(item.accentTone)}`}
                     />
                   )}
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-medium text-[#7D8796]">
+                    <span className="font-mono text-[10px] font-medium text-[#8B95A5]">
                       {item.eyebrow}
                     </span>
                     <span
@@ -324,12 +348,12 @@ export function VaultLobby({
                       <span className="font-display text-lg font-bold text-[#E5A00D]">
                         {item.potLabel}
                       </span>
-                      <span className="ml-1 text-[9px] text-[#6D7788]">dCHIP</span>
+                      <span className="ml-1 text-[9px] text-[#828D9F]">dCHIP</span>
                     </div>
                     <span className="text-[10px] text-[#8B95A5]">{item.entryLabel}</span>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between font-mono text-[9px] text-[#6D7788]">
+                  <div className="mt-2 flex items-center justify-between font-mono text-[9px] text-[#828D9F]">
                     <span className="tabular-nums">
                       {item.raidCount} {item.raidCount === 1 ? "raid" : "raids"}
                     </span>
@@ -337,9 +361,11 @@ export function VaultLobby({
                       className={
                         item.footerRightTone === "green"
                           ? "font-semibold text-[#22B573]"
-                          : item.footerRightTone === "bright"
-                            ? "font-semibold text-[#D5DDE8] tabular-nums"
-                            : ""
+                          : item.footerRightTone === "crimson"
+                            ? "font-semibold text-[#F27A7A]"
+                            : item.footerRightTone === "bright"
+                              ? "font-semibold text-[#D5DDE8] tabular-nums"
+                              : ""
                       }
                     >
                       {item.footerRight}
@@ -365,10 +391,10 @@ export function VaultLobby({
               sfx.click();
               onResetSim();
             }}
-            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#0C1017] font-mono text-[11px] font-semibold tracking-[0.1em] text-[#B8C2D1] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#141A24] hover:text-[#F1F4F8] active:scale-[0.98]"
+            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#0C1017] font-mono text-[11px] font-semibold tracking-[0.1em] text-[#C4CDD8] uppercase shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset] transition-[transform,background-color,color] duration-150 hover:bg-[#141A24] hover:text-[#F1F4F8] active:scale-[0.98]"
           >
             <ArrowClockwise weight="bold" className="h-3.5 w-3.5" />
-            Reset Sim Boards
+            New Sim Boards
           </button>
         )}
       </aside>

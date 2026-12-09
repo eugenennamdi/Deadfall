@@ -705,9 +705,9 @@ describe("DEADFALL — Confidential 4x4 Heist Protocol", function () {
   });
 
   // ---------------------------------------------------------------------------
-  // 7. Double-Crack Race Protection
+  // 7. Double-Crack Race Protection (Atomic Late-Raider Refund)
   // ---------------------------------------------------------------------------
-  it("7. Double-Crack Race Protection: second winning raid on already-cracked vault gets 0 payout and won == false", async function () {
+  it("7. Double-Crack Race Protection: second raid on already-cracked vault gets won == false and atomic fee refund", async function () {
     const { chip, chipAddress, deadfall, deadfallAddress, architect, raiderA, raiderB, farFuture } =
       await deployFixture();
 
@@ -748,12 +748,12 @@ describe("DEADFALL — Confidential 4x4 Heist Protocol", function () {
         .raidVault(0, raidA.encSteps, raidA.encUseShield, raidA.inputProof)
     ).wait();
 
-    // Before finalizeCrack is called, Raider B submits the same winning path
+    // Before finalizeCrack is called, Raider B submits the same winning path (with Shield!)
     const raidB = await encryptRaidInput(
       deadfallAddress,
       raiderB.address,
       [bit(0), bit(4), bit(5), bit(6)],
-      false,
+      true,
     );
     await (
       await deadfall
@@ -767,18 +767,15 @@ describe("DEADFALL — Confidential 4x4 Heist Protocol", function () {
     expect(await fhevm.helpers.decryptPublicBool({ ebool: recA.won as Hex })).to.equal(true);
     expect(await fhevm.helpers.decryptPublicBool({ ebool: recB.won as Hex })).to.equal(false);
 
-    // Raider A got full jackpot; Raider B got 0 payout
+    // Raider A got full jackpot; Raider B got 100% atomic refund of ENTRY_FEE + SHIELD_FEE!
     expect(await decryptBalance(chip, chipAddress, raiderA.address)).to.equal(
       FAUCET_AMOUNT + SEED_POT,
     );
-    expect(await decryptBalance(chip, chipAddress, raiderB.address)).to.equal(
-      FAUCET_AMOUNT - ENTRY_FEE,
-    );
+    expect(await decryptBalance(chip, chipAddress, raiderB.address)).to.equal(FAUCET_AMOUNT);
 
     const handles = await deadfall.getVaultHandles(0);
-    expect(
-      (await fhevm.cleartextDb.readAddress({ eaddress: handles.winner as Hex })).toLowerCase(),
-    ).to.equal(raiderA.address.toLowerCase());
+    expect(await fhevm.helpers.decryptPublicBool({ ebool: handles.seedFunded as Hex })).to.equal(true);
+    expect(await fhevm.cleartextDb.readUint64({ euint64: handles.potBalance as Hex })).to.equal(0n);
   });
 
   // ---------------------------------------------------------------------------
@@ -918,19 +915,30 @@ describe("DEADFALL — Confidential 4x4 Heist Protocol", function () {
     expect(archBalAfterExpiry).to.equal(archBalBeforeExpiry + SEED_POT);
 
     const handlesV1 = await deadfall.getVaultHandles(1);
+    expect(handlesV1.initialTrapMask).to.equal(handlesV1.trapMask); // 0 raids => identical handles
+    // Deduplicated 2-handle KMS proof for 0-raid expired vaults
     const expiryAudit = await fhevm.client.decryptPublicValuesWithSignatures({
-      encryptedValues: [
-        handlesV1.initialTrapMask as Hex,
-        handlesV1.trapMask as Hex,
-        handlesV1.coreMask as Hex,
-      ],
+      encryptedValues: [handlesV1.initialTrapMask as Hex, handlesV1.coreMask as Hex],
     });
+    const clearV1Traps = Number(expiryAudit.clearValues[0]!.value);
+    const clearV1Core = Number(expiryAudit.clearValues[1]!.value);
+    // Mismatched initial vs remaining on identical handles must revert
+    await expect(
+      deadfall.verifyVaultAudit(
+        1,
+        clearV1Traps,
+        clearV1Traps ^ 1,
+        clearV1Core,
+        expiryAudit.checkSignaturesArgs.decryptionProof,
+      ),
+    ).to.be.revertedWithCustomError(deadfall, "InvalidVaultParams");
+
     await (
       await deadfall.verifyVaultAudit(
         1,
-        Number(expiryAudit.clearValues[0]!.value),
-        Number(expiryAudit.clearValues[1]!.value),
-        Number(expiryAudit.clearValues[2]!.value),
+        clearV1Traps,
+        clearV1Traps,
+        clearV1Core,
         expiryAudit.checkSignaturesArgs.decryptionProof,
       )
     ).wait();
@@ -1137,5 +1145,370 @@ describe("DEADFALL — Confidential 4x4 Heist Protocol", function () {
         userAddress: brokeRaider.address,
       }),
     ).to.equal(0n);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 10. Unfunded-Seed Honeypot Protection & Strict potBalance ACL
+  // ---------------------------------------------------------------------------
+  it("10. Unfunded-Seed Honeypot Guard & Pot ACL: broke creator seedFunded == false, victim refunded 100%, creator cannot decrypt potBalance", async function () {
+    const { chip, chipAddress, deadfall, deadfallAddress, brokeRaider, raiderA, farFuture } =
+      await deployFixture();
+
+    // Broke creator approves operator with 0 dCHIP balance and spawns a decoy 500 dCHIP Genesis vault
+    await (await chip.connect(brokeRaider).setOperator(deadfallAddress, farFuture)).wait();
+    await fundAndApprove(chip, deadfallAddress, raiderA, farFuture);
+
+    await (
+      await deadfall.connect(brokeRaider).createGenesisVault(ENTRY_FEE, 500n * DCHIP, 120n)
+    ).wait();
+
+    const handles = await deadfall.getVaultHandles(0);
+
+    // Public solvency flag immediately exposes the unfunded vault
+    expect(await fhevm.helpers.decryptPublicBool({ ebool: handles.seedFunded as Hex })).to.equal(
+      false,
+    );
+
+    // Strict allowThis-only potBalance: even the creator cannot decrypt potBalance before Raid #0
+    await expect(
+      fhevm.helpers.decryptUint64({
+        euint64: handles.potBalance as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: brokeRaider.address,
+      }),
+    ).to.be.rejected;
+
+    // Victim raider raids anyway -> branchless no-op + 100% atomic refund of ENTRY_FEE + SHIELD_FEE
+    const victimRaid = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(0), bit(4), bit(5), bit(6)],
+      true,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(0, victimRaid.encSteps, victimRaid.encUseShield, victimRaid.inputProof)
+    ).wait();
+
+    const rec = await deadfall.getRaidRecord(0, 0);
+    expect(await fhevm.helpers.decryptPublicBool({ ebool: rec.won as Hex })).to.equal(false);
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: rec.survivedSteps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(0);
+    expect(await decryptBalance(chip, chipAddress, raiderA.address)).to.equal(FAUCET_AMOUNT);
+
+    // Expiry sweep gives the broke attacker 0 dCHIP (zero honeypot EV)
+    await networkHelpers.time.increase(121);
+    await (await deadfall.triggerExpiryAudit(0)).wait();
+    expect(await decryptBalance(chip, chipAddress, brokeRaider.address)).to.equal(0n);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 11. Expiry vs FinalizeCrack Race & Architect Self-Raid Prevention
+  // ---------------------------------------------------------------------------
+  it("11. Race & Self-Raid Guards: Architect cannot self-raid; expiry cannot erase unfinalized winner credit", async function () {
+    const { chip, chipAddress, deadfall, deadfallAddress, architect, raiderA, farFuture } =
+      await deployFixture();
+
+    await fundAndApprove(chip, deadfallAddress, architect, farFuture);
+    await fundAndApprove(chip, deadfallAddress, raiderA, farFuture);
+
+    const board = await encryptArchitectBoard(deadfallAddress, architect.address, bit(5), [
+      bit(0),
+      bit(1),
+      bit(6),
+      bit(9),
+      bit(14),
+    ]);
+    await (
+      await deadfall
+        .connect(architect)
+        .createArchitectVault(
+          board.encCore,
+          board.encTraps,
+          board.inputProof,
+          ENTRY_FEE,
+          SEED_POT,
+          120n,
+        )
+    ).wait();
+
+    // Architect cannot self-raid their own Architect vault
+    const selfRaid = await encryptRaidInput(
+      deadfallAddress,
+      architect.address,
+      [bit(4), bit(5), bit(6), bit(10)],
+      false,
+    );
+    await expect(
+      deadfall
+        .connect(architect)
+        .raidVault(0, selfRaid.encSteps, selfRaid.encUseShield, selfRaid.inputProof),
+    ).to.be.revertedWithCustomError(deadfall, "CreatorCannotRaidArchitectVault");
+
+    // Raider A cracks the vault, but nobody calls finalizeCrack before expiry
+    const winRaid = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(4), bit(5), bit(6), bit(10)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(0, winRaid.encSteps, winRaid.encUseShield, winRaid.inputProof)
+    ).wait();
+
+    expect(await decryptBalance(chip, chipAddress, raiderA.address)).to.equal(
+      FAUCET_AMOUNT + SEED_POT,
+    );
+
+    const archBalBeforeExpiry = await decryptBalance(chip, chipAddress, architect.address);
+    await networkHelpers.time.increase(121);
+    await (await deadfall.triggerExpiryAudit(0)).wait();
+
+    // Pot was already drained by Raider A -> creator sweeps 0
+    expect(await decryptBalance(chip, chipAddress, architect.address)).to.equal(
+      archBalBeforeExpiry,
+    );
+
+    // Post-expiry finalizeCrack STILL credits publicWinner & winningRaidId
+    const winRec = await deadfall.getRaidRecord(0, 0);
+    const winProof = await fhevm.helpers.decryptPublicBoolWithSignatures({
+      ebool: winRec.won as Hex,
+    });
+    await (
+      await deadfall.finalizeCrack(0, 0, true, winProof.checkSignaturesArgs.decryptionProof)
+    ).wait();
+
+    const afterFinalize = await deadfall.getVaultSummary(0);
+    expect(afterFinalize.publicWinner).to.equal(raiderA.address);
+    expect(afterFinalize.winningRaidId).to.equal(0n);
+
+    // Second finalizeCrack call must revert VaultAlreadyFinalized
+    await expect(
+      deadfall.finalizeCrack(0, 0, true, winProof.checkSignaturesArgs.decryptionProof),
+    ).to.be.revertedWithCustomError(deadfall, "VaultAlreadyFinalized");
+
+    // Audit still completes cleanly (0-disarm handles deduplicated if unchanged)
+    const h = await deadfall.getVaultHandles(0);
+    const auditHandles =
+      h.initialTrapMask === h.trapMask
+        ? [h.initialTrapMask as Hex, h.coreMask as Hex]
+        : [h.initialTrapMask as Hex, h.trapMask as Hex, h.coreMask as Hex];
+    const auditDecrypt = await fhevm.client.decryptPublicValuesWithSignatures({
+      encryptedValues: auditHandles,
+    });
+    const clearInitial = Number(auditDecrypt.clearValues[0]!.value);
+    const clearRemaining =
+      h.initialTrapMask === h.trapMask ? clearInitial : Number(auditDecrypt.clearValues[1]!.value);
+    const clearCore = Number(auditDecrypt.clearValues[auditDecrypt.clearValues.length - 1]!.value);
+
+    await (
+      await deadfall.verifyVaultAudit(
+        0,
+        clearInitial,
+        clearRemaining,
+        clearCore,
+        auditDecrypt.checkSignaturesArgs.decryptionProof,
+      )
+    ).wait();
+
+    const finalSummary = await deadfall.getVaultSummary(0);
+    expect(finalSummary.status).to.equal(3n); // AUDITED
+    expect(finalSummary.publicWinner).to.equal(raiderA.address);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 12. Malformed Architect Inputs, Shield+Core Win, Revisit, Row-Wrap & Reverts
+  // ---------------------------------------------------------------------------
+  it("12. Edge Cases & Reverts: malformed architect fallback, row-wrap rejection, shield+core win, backtrack revisit, and custom errors", async function () {
+    const { chip, chipAddress, deadfall, deadfallAddress, architect, raiderA, farFuture } =
+      await deployFixture();
+
+    await fundAndApprove(chip, deadfallAddress, architect, farFuture);
+    await fundAndApprove(chip, deadfallAddress, raiderA, farFuture);
+
+    // Custom error checks on constructor & vault params
+    await expect(
+      ethers.deployContract("Deadfall", ["0x0000000000000000000000000000000000000000"]),
+    ).to.be.revertedWithCustomError(deadfall, "InvalidChipAddress");
+    await expect(
+      deadfall.connect(architect).createGenesisVault(1n, SEED_POT, DURATION),
+    ).to.be.revertedWithCustomError(deadfall, "InvalidVaultParams");
+    await expect(
+      deadfall.connect(architect).createGenesisVault(ENTRY_FEE, 0n, DURATION),
+    ).to.be.revertedWithCustomError(deadfall, "InvalidVaultParams");
+    await expect(
+      deadfall.connect(architect).createGenesisVault(ENTRY_FEE, SEED_POT, 59n),
+    ).to.be.revertedWithCustomError(deadfall, "InvalidVaultParams");
+
+    // A) Malformed Architect core (perimeter bit 0) + multi-bit trap (bit 1 | bit 2) + core-overlap trap
+    const badBoard = await encryptArchitectBoard(deadfallAddress, architect.address, bit(0), [
+      bit(1) | bit(2), // non-1-hot -> masked to 0
+      bit(3),          // valid 1-hot
+      bit(5),          // valid unless fallback core lands on 5 (in which case masked out!)
+      bit(6),
+      bit(10),
+    ]);
+    await (
+      await deadfall
+        .connect(architect)
+        .createArchitectVault(
+          badBoard.encCore,
+          badBoard.encTraps,
+          badBoard.inputProof,
+          ENTRY_FEE,
+          SEED_POT,
+          120n,
+        )
+    ).wait();
+
+    const badHandles = await deadfall.getVaultHandles(0);
+    const sanitizedCore = await fhevm.cleartextDb.readUint16({
+      euint16: badHandles.coreMask as Hex,
+    });
+    const sanitizedTraps = await fhevm.cleartextDb.readUint16({
+      euint16: badHandles.trapMask as Hex,
+    });
+    expect(isOneHotNum(sanitizedCore)).to.equal(true);
+    expect(sanitizedCore & INNER_MASK).to.equal(sanitizedCore);
+    expect(sanitizedTraps & sanitizedCore).to.equal(0);
+    expect(sanitizedTraps & maskOf([1, 2])).to.equal(0); // non-1-hot trap rejected
+    expect(sanitizedTraps & maskOf([3])).to.equal(maskOf([3])); // valid 1-hot trap preserved
+
+    // VaultNotExpired & VaultNotPendingAudit guards
+    await expect(deadfall.triggerExpiryAudit(0)).to.be.revertedWithCustomError(
+      deadfall,
+      "VaultNotExpired",
+    );
+    await expect(deadfall.verifyVaultAudit(0, 0, 0, 0, "0x")).to.be.revertedWithCustomError(
+      deadfall,
+      "VaultNotPendingAudit",
+    );
+
+    // B) Vault #1: Core at 5, trap at 0 (perimeter) -> test row-wrap rejection, backtrack revisit, and Shield+Core win
+    const board1 = await encryptArchitectBoard(deadfallAddress, architect.address, bit(5), [
+      bit(0),
+      bit(1),
+      bit(6),
+      bit(9),
+      bit(14),
+    ]);
+    await (
+      await deadfall
+        .connect(architect)
+        .createArchitectVault(
+          board1.encCore,
+          board1.encTraps,
+          board1.inputProof,
+          ENTRY_FEE,
+          SEED_POT,
+          120n,
+        )
+    ).wait();
+
+    // Row-wrap cheat: 3 (D1) -> 4 (A2) -> 5 -> 6 must fail pathValid!
+    const wrapCheat = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(3), bit(4), bit(5), bit(6)],
+      false,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(1, wrapCheat.encSteps, wrapCheat.encUseShield, wrapCheat.inputProof)
+    ).wait();
+    const wrapRec = await deadfall.getRaidRecord(1, 0);
+    expect(
+      await fhevm.helpers.decryptBool({
+        ebool: wrapRec.pathValid as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(false);
+
+    // Shielded raid with backtrack over disarmed trap: 0 (trap absorbed & disarmed) -> 4 (safe) -> 0 (already disarmed, safe!) -> 4 (safe)
+    const backtrackRaid = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(0), bit(4), bit(0), bit(4)],
+      true,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(1, backtrackRaid.encSteps, backtrackRaid.encUseShield, backtrackRaid.inputProof)
+    ).wait();
+    const btRec = await deadfall.getRaidRecord(1, 1);
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: btRec.survivedSteps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(4);
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: btRec.intelTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(maskOf([0]));
+
+    // Shielded trap-absorb + Core win in 1 raid: 1 (trap absorbed) -> 5 (CORE!) -> 6 -> 10
+    const balBeforeWin = await decryptBalance(chip, chipAddress, raiderA.address);
+    const shieldWin = await encryptRaidInput(
+      deadfallAddress,
+      raiderA.address,
+      [bit(1), bit(5), bit(6), bit(10)],
+      true,
+    );
+    await (
+      await deadfall
+        .connect(raiderA)
+        .raidVault(1, shieldWin.encSteps, shieldWin.encUseShield, shieldWin.inputProof)
+    ).wait();
+    const swRec = await deadfall.getRaidRecord(1, 2);
+    expect(await fhevm.helpers.decryptPublicBool({ ebool: swRec.won as Hex })).to.equal(true);
+    expect(
+      await fhevm.helpers.decryptUint8({
+        euint8: swRec.survivedSteps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(2);
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: swRec.intelTraps as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(maskOf([1]));
+    expect(
+      await fhevm.helpers.decryptUint16({
+        euint16: swRec.intelSafe as Hex,
+        contractAddress: deadfallAddress,
+        userAddress: raiderA.address,
+      }),
+    ).to.equal(maskOf([5]));
+    // Won SEED_POT + prior two raids' fees (ENTRY_FEE + ENTRY_FEE + SHIELD_FEE)
+    expect(await decryptBalance(chip, chipAddress, raiderA.address)).to.equal(
+      balBeforeWin + SEED_POT + 2n * ENTRY_FEE + SHIELD_FEE,
+    );
+
+    // VaultExpired guard after deadline
+    await networkHelpers.time.increase(121);
+    await expect(
+      deadfall
+        .connect(raiderA)
+        .raidVault(0, wrapCheat.encSteps, wrapCheat.encUseShield, wrapCheat.inputProof),
+    ).to.be.revertedWithCustomError(deadfall, "VaultExpired");
   });
 });

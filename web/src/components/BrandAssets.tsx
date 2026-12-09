@@ -5,7 +5,7 @@ interface MarkProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
- * DEADFALL Master Brandmark — The Shear Seal (Pass 03 Mathematical Grid 64×64)
+ * DEADFALL Master Brandmark — The Shear Seal (64×64 mathematical grid)
  * Two opposing chamfered tungsten drop-jaws across a 45° shear plane clamping
  * the Signal Amber vault core diamond.
  */

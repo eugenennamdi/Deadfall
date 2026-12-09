@@ -9,6 +9,15 @@ export const PERIMETER_TILES = [0, 1, 2, 3, 4, 7, 8, 11, 12, 13, 14, 15] as cons
 
 const COL_LABELS = ["A", "B", "C", "D"] as const;
 
+export interface SonarReading {
+  count: number;
+  raidId: number;
+}
+
+export function isValidTile(tile: number): boolean {
+  return Number.isInteger(tile) && tile >= 0 && tile < TILE_COUNT;
+}
+
 export function tileRow(tile: number): number {
   return Math.floor(tile / GRID_SIZE);
 }
@@ -18,6 +27,7 @@ export function tileCol(tile: number): number {
 }
 
 export function tileCoord(tile: number): string {
+  if (!isValidTile(tile)) return "--";
   return `${COL_LABELS[tileCol(tile)]}${tileRow(tile) + 1}`;
 }
 
@@ -26,17 +36,30 @@ export function tileToBit(tile: number): bigint {
 }
 
 export function isPerimeterTile(tile: number): boolean {
-  return ((1 << tile) & PERIMETER_MASK) !== 0;
+  return isValidTile(tile) && ((1 << tile) & PERIMETER_MASK) !== 0;
 }
 
 export function isInnerTile(tile: number): boolean {
-  return ((1 << tile) & INNER_MASK) !== 0;
+  return isValidTile(tile) && ((1 << tile) & INNER_MASK) !== 0;
 }
 
 export function isOrthogonallyAdjacent(a: number, b: number): boolean {
+  if (!isValidTile(a) || !isValidTile(b)) return false;
   const dr = Math.abs(tileRow(a) - tileRow(b));
   const dc = Math.abs(tileCol(a) - tileCol(b));
   return dr + dc === 1;
+}
+
+export function getOrthogonalNeighbors(tile: number): number[] {
+  if (!isValidTile(tile)) return [];
+  const r = tileRow(tile);
+  const c = tileCol(tile);
+  const out: number[] = [];
+  if (r > 0) out.push(tile - 4);
+  if (r < 3) out.push(tile + 4);
+  if (c > 0) out.push(tile - 1);
+  if (c < 3) out.push(tile + 1);
+  return out;
 }
 
 export function maskToTiles(mask: number): number[] {
@@ -48,7 +71,7 @@ export function maskToTiles(mask: number): number[] {
 }
 
 export function tilesToMask(tiles: number[]): number {
-  return tiles.reduce((acc, t) => acc | (1 << t), 0);
+  return tiles.reduce((acc, t) => (isValidTile(t) ? acc | (1 << t) : acc), 0);
 }
 
 export function formatMaskHex(mask: number): string {
@@ -57,7 +80,13 @@ export function formatMaskHex(mask: number): string {
 
 export function validateRaidPath(steps: number[]): { valid: boolean; reason?: string } {
   if (steps.length !== 4) {
-    return { valid: false, reason: `Select ${4 - steps.length} more tile${steps.length === 3 ? "" : "s"}` };
+    return {
+      valid: false,
+      reason: `Select ${4 - steps.length} more tile${steps.length === 3 ? "" : "s"}`,
+    };
+  }
+  if (!steps.every(isValidTile)) {
+    return { valid: false, reason: "Path contains an out-of-bounds tile" };
   }
   if (!isPerimeterTile(steps[0]!)) {
     return { valid: false, reason: "Step 1 must enter on a highlighted perimeter tile" };
@@ -78,25 +107,34 @@ export function getValidNextTiles(steps: number[]): Set<number> {
     return new Set();
   }
   const last = steps[steps.length - 1]!;
-  const next = new Set<number>();
-  for (let t = 0; t < TILE_COUNT; t++) {
-    if (isOrthogonallyAdjacent(last, t)) {
-      next.add(t);
-    }
-  }
-  return next;
+  return new Set(getOrthogonalNeighbors(last));
 }
 
 /** Exact JS twin of GridMath.countAdjacentBits: counts set bits in `mask` orthogonally adjacent to `tile` (0..4). */
 export function countAdjacentBits(tile: number, mask: number): number {
-  const r = tileRow(tile);
-  const c = tileCol(tile);
+  if (!isValidTile(tile)) return 0;
   let count = 0;
-  if (c < 3 && (mask & (1 << (tile + 1))) !== 0) count++;
-  if (c > 0 && (mask & (1 << (tile - 1))) !== 0) count++;
-  if (r < 3 && (mask & (1 << (tile + 4))) !== 0) count++;
-  if (r > 0 && (mask & (1 << (tile - 4))) !== 0) count++;
+  for (const n of getOrthogonalNeighbors(tile)) {
+    if ((mask & (1 << n)) !== 0) count++;
+  }
   return count;
+}
+
+/**
+ * Returns a bitmask of tiles guaranteed trap-free by any `sonar === 0` reading.
+ * Because traps are only disarmed and never re-armed, a 0 reading stays permanently safe.
+ */
+export function getSonarSafeMask(sonarMap: Record<number, SonarReading | number>): number {
+  let mask = 0;
+  for (const [key, entry] of Object.entries(sonarMap)) {
+    const count = typeof entry === "number" ? entry : entry.count;
+    if (count !== 0) continue;
+    const tile = Number(key);
+    for (const n of getOrthogonalNeighbors(tile)) {
+      mask |= 1 << n;
+    }
+  }
+  return mask;
 }
 
 /** Returns remaining unsearched inner Core Zone tiles (subset of {5, 6, 9, 10}) for live crack probability deduction. */

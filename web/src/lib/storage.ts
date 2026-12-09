@@ -1,4 +1,4 @@
-import { maskToTiles } from "@/lib/grid";
+import { maskToTiles, type SonarReading } from "./grid.ts";
 
 export interface DecryptedRaidIntel {
   raidId: number;
@@ -15,8 +15,8 @@ export interface DecryptedRaidIntel {
 export interface VaultLocalIntel {
   safeMask: number;
   trapMask: number;
-  /** Maps tile index (0..15) -> most recent decrypted nearby armed trap count (0..4). */
-  sonarMap: Record<number, number>;
+  /** Maps tile index (0..15) -> newest decrypted nearby armed trap reading (0..4) + raidId. */
+  sonarMap: Record<number, SonarReading>;
   raids: Record<number, DecryptedRaidIntel>;
 }
 
@@ -33,7 +33,25 @@ function storageKey(
   walletAddress: string,
   vaultId: number,
 ): string {
-  return `deadfall:intel:v2:${chainId}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}:${vaultId}`;
+  return `deadfall:intel:v3:${chainId}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}:${vaultId}`;
+}
+
+/**
+ * Rebuilds the per-tile sonar map in ascending `raidId` order so decrypting older raids
+ * out of sequence never overwrites a newer sonar reading.
+ */
+export function buildSonarMap(
+  raids: Record<number, DecryptedRaidIntel>,
+): Record<number, SonarReading> {
+  const sorted = Object.values(raids).sort((a, b) => a.raidId - b.raidId);
+  const sonarMap: Record<number, SonarReading> = {};
+  for (const r of sorted) {
+    const pingTiles = maskToTiles(r.sonarTile);
+    if (pingTiles.length === 1) {
+      sonarMap[pingTiles[0]!] = { count: r.sonarTraps, raidId: r.raidId };
+    }
+  }
+  return sonarMap;
 }
 
 export function loadVaultIntel(
@@ -49,11 +67,12 @@ export function loadVaultIntel(
     );
     if (!raw) return EMPTY_INTEL;
     const parsed = JSON.parse(raw) as Partial<VaultLocalIntel>;
+    const raids = parsed.raids ?? {};
     return {
       safeMask: parsed.safeMask ?? 0,
       trapMask: parsed.trapMask ?? 0,
-      sonarMap: parsed.sonarMap ?? {},
-      raids: parsed.raids ?? {},
+      sonarMap: buildSonarMap(raids),
+      raids,
     };
   } catch {
     return EMPTY_INTEL;
@@ -68,20 +87,16 @@ export function saveRaidIntel(
   raid: DecryptedRaidIntel,
 ): VaultLocalIntel {
   const existing = loadVaultIntel(chainId, contractAddress, walletAddress, vaultId);
-  const nextSonar = { ...existing.sonarMap };
-  const pingTiles = maskToTiles(raid.sonarTile);
-  if (pingTiles.length === 1) {
-    nextSonar[pingTiles[0]!] = raid.sonarTraps;
-  }
+  const nextRaids: Record<number, DecryptedRaidIntel> = {
+    ...existing.raids,
+    [raid.raidId]: raid,
+  };
 
   const next: VaultLocalIntel = {
     safeMask: existing.safeMask | raid.intelSafe,
     trapMask: existing.trapMask | raid.intelTraps,
-    sonarMap: nextSonar,
-    raids: {
-      ...existing.raids,
-      [raid.raidId]: raid,
-    },
+    sonarMap: buildSonarMap(nextRaids),
+    raids: nextRaids,
   };
   if (typeof window !== "undefined") {
     try {

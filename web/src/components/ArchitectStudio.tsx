@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { parseEventLogs } from "viem";
-import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
+import { usePublicClient, useWriteContract } from "wagmi";
 import { useEncrypt } from "@zama-fhe/react-sdk";
 import { toast } from "sonner";
 import { LockKey, SpinnerGap } from "@phosphor-icons/react";
@@ -24,6 +24,8 @@ import {
   useDeadfallFaucet,
   useDeadfallOperator,
   useRefreshDeadfall,
+  useSepoliaWallet,
+  waitForSuccessReceipt,
 } from "@/hooks/useDeadfallData";
 import { DeadfallTrapIcon, VaultCoreIcon } from "@/components/BrandAssets";
 
@@ -37,7 +39,7 @@ const DURATION_PRESETS = [
   { label: "1 Hour", seconds: 3600 },
   { label: "24 Hours", seconds: 86400 },
   { label: "7 Days", seconds: 7 * 86400 },
-  { label: "14 Days", seconds: 14 * 86400 },
+  { label: "30 Days", seconds: 30 * 86400 },
 ] as const;
 
 export function ArchitectStudio({
@@ -45,8 +47,7 @@ export function ArchitectStudio({
   onOpenWalletModal,
   onVaultCreated,
 }: ArchitectStudioProps) {
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  const { address, isConnected, wrongChain, switchToSepolia, isSwitching } = useSepoliaWallet();
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
   const encrypt = useEncrypt();
@@ -54,7 +55,8 @@ export function ArchitectStudio({
   const { claimFaucet, minting: claimingFaucet } = useDeadfallFaucet();
   const operator = useDeadfallOperator();
 
-  const [mode, setMode] = useState<"architect" | "genesis">("architect");
+  // Default to Genesis RNG (zero-human on-chain randomness — showcases true FHEVM privacy first)
+  const [mode, setMode] = useState<"genesis" | "architect">("genesis");
   const [brush, setBrush] = useState<"core" | "trap">("trap");
   const [coreTile, setCoreTile] = useState<number>(5);
   const [trapTiles, setTrapTiles] = useState<number[]>([0, 6, 9, 10, 14]);
@@ -63,10 +65,9 @@ export function ArchitectStudio({
   const [durationSec, setDurationSec] = useState<number>(7 * 86400);
   const [submitting, setSubmitting] = useState(false);
 
-  const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
   const needsInitialFaucet = isConnected && !wrongChain && balanceHandle === ZERO_BYTES32;
   const parsedEntryFee = parseDchip(entryFeeStr);
-  const shieldPreview = parsedEntryFee > 0n ? formatDchip(parsedEntryFee / 2n) : "0";
+  const shieldPreview = parsedEntryFee >= 2n ? formatDchip(parsedEntryFee / 2n) : "0";
 
   function handleTileClick(tile: number) {
     if (mode !== "architect") return;
@@ -105,8 +106,8 @@ export function ArchitectStudio({
     if (!address || !publicClient || !CONTRACTS_READY) return;
     const entryFee = parseDchip(entryFeeStr);
     const seedPot = parseDchip(seedPotStr);
-    if (entryFee <= 0n || seedPot <= 0n) {
-      toast.error("Entry fee and seed pot must be positive dCHIP amounts.");
+    if (entryFee < 2n || seedPot <= 0n) {
+      toast.error("Entry fee must be ≥ 0.000002 dCHIP and seed pot must be positive.");
       return;
     }
     if (entryFee > MAX_UINT64 / 2n) {
@@ -181,32 +182,27 @@ export function ArchitectStudio({
       }
 
       toast.loading("Waiting for Sepolia confirmation...", { id: toastId });
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const receipt = await waitForSuccessReceipt(publicClient, hash);
 
       const createdLogs = parseEventLogs({
         abi: DEADFALL_ABI,
         eventName: "VaultCreated",
         logs: receipt.logs,
       });
-      let createdId = createdLogs[0] ? Number(createdLogs[0].args.vaultId) : undefined;
-      if (createdId === undefined) {
-        const total = await publicClient.readContract({
-          address: DEADFALL_ADDRESS,
-          abi: DEADFALL_ABI,
-          functionName: "vaultCount",
-        });
-        createdId = total > 0n ? Number(total - 1n) : undefined;
-      }
+      const createdId = createdLogs[0] ? Number(createdLogs[0].args.vaultId) : undefined;
 
       sfx.coreVictory();
       refresh();
-      toast.success(`Vault #${createdId !== undefined ? createdId + 1 : ""} deployed on Sepolia.`, {
-        id: toastId,
-        action: {
-          label: "Etherscan",
-          onClick: () => window.open(etherscanTxUrl(hash), "_blank"),
+      toast.success(
+        `Vault #${createdId !== undefined ? createdId + 1 : ""} deployed on Sepolia.`,
+        {
+          id: toastId,
+          action: {
+            label: "Etherscan",
+            onClick: () => window.open(etherscanTxUrl(hash), "_blank"),
+          },
         },
-      });
+      );
       onVaultCreated(createdId);
     } catch (err) {
       toast.error(err instanceof Error ? err.message.slice(0, 120) : "Vault deployment failed.", {
@@ -227,16 +223,16 @@ export function ArchitectStudio({
               <h1 className="font-display text-lg font-bold tracking-[0.12em] text-[#F1F4F8] uppercase">
                 Create Vault
               </h1>
-              <p className="mt-0.5 font-mono text-[10px] text-[#7D8796]">
-                Encrypt a custom 4×4 board or spawn a blind on-chain RNG vault
+              <p className="mt-0.5 font-mono text-[10px] text-[#8B95A5]">
+                Spawn a zero-human FHE RNG vault or encrypt a custom 4×4 board
               </p>
             </div>
 
             <div className="flex items-center rounded-[2px] bg-[#07090C] p-0.5 shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
               {(
                 [
-                  { id: "architect", label: "Custom Board" },
                   { id: "genesis", label: "Genesis RNG" },
+                  { id: "architect", label: "Custom Board" },
                 ] as const
               ).map((m) => {
                 const active = mode === m.id;
@@ -244,12 +240,13 @@ export function ArchitectStudio({
                   <button
                     key={m.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       if (!active) sfx.click();
                       setMode(m.id);
                     }}
                     className={`relative inline-flex h-7 items-center px-3 font-mono text-[10px] font-semibold tracking-[0.12em] uppercase transition-colors duration-150 ${
-                      active ? "text-[#F1F4F8]" : "text-[#6D7788] hover:text-[#B8C2D1]"
+                      active ? "text-[#F1F4F8]" : "text-[#828D9F] hover:text-[#D5DDE8]"
                     }`}
                   >
                     {active && (
@@ -307,15 +304,16 @@ export function ArchitectStudio({
                     sfx.stepUndo();
                     setTrapTiles([]);
                   }}
-                  className="font-mono text-[10px] text-[#6D7788] underline underline-offset-2 hover:text-[#D5DDE8]"
+                  className="font-mono text-[10px] text-[#828D9F] underline underline-offset-2 hover:text-[#D5DDE8]"
                 >
                   Clear Traps
                 </button>
               </div>
             ) : (
-              <div className="rounded-[2px] bg-[#121721] px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
-                <code className="text-[#E5A00D]">FHE.randEuint8()</code> places 1 hidden Core and up
-                to 5 traps blindly on-chain. No human knows the layout until cracked or expired.
+              <div className="rounded-[2px] bg-[#121721] px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset]">
+                <code className="text-[#E5A00D]">FHE.randEuint8(4/16)</code> places 1 hidden Core
+                and up to 5 traps blindly on-chain. Zero humans — not even you — know the layout
+                until KMS audit.
               </div>
             )}
 
@@ -350,15 +348,15 @@ export function ArchitectStudio({
                       type="button"
                       disabled={mode === "genesis"}
                       onClick={() => handleTileClick(tile)}
-                      className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] ${cls} ${
+                      className={`chamfer-sm tactical-tile-hover relative flex flex-col items-center justify-center transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A00D] focus-visible:ring-inset ${cls} ${
                         mode === "architect" ? "cursor-pointer active:scale-[0.95]" : "cursor-default"
                       }`}
                     >
-                      <span className="absolute top-1.5 left-2 font-mono text-[10px] text-[#5A6577]">
+                      <span className="absolute top-1.5 left-2 font-mono text-[10px] text-[#7D8796]">
                         {tileCoord(tile)}
                       </span>
                       {mode === "genesis" ? (
-                        <span className="font-mono text-[10px] tracking-wider text-[#6D7788]">
+                        <span className="font-mono text-[10px] tracking-wider text-[#828D9F]">
                           RNG
                         </span>
                       ) : isCore ? (
@@ -410,7 +408,7 @@ export function ArchitectStudio({
                   onChange={(e) => setEntryFeeStr(e.target.value)}
                   className="h-10 rounded-[2px] bg-[#080B10] px-3 font-mono text-sm font-bold text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset] tabular-nums"
                 />
-                <span className="font-mono text-[10px] text-[#6D7788]">
+                <span className="font-mono text-[10px] text-[#828D9F]">
                   Aegis Shield auto-set to +{shieldPreview} dCHIP
                 </span>
               </label>
@@ -425,7 +423,7 @@ export function ArchitectStudio({
                   onChange={(e) => setSeedPotStr(e.target.value)}
                   className="h-10 rounded-[2px] bg-[#080B10] px-3 font-mono text-sm font-bold text-[#E5A00D] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] outline-none transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1.5px_rgba(229,160,13,0.75)_inset] tabular-nums"
                 />
-                <span className="font-mono text-[10px] text-[#6D7788]">
+                <span className="font-mono text-[10px] text-[#828D9F]">
                   Survive until expiry to reclaim pot + raid fees
                 </span>
               </label>
@@ -460,8 +458,8 @@ export function ArchitectStudio({
                 On-Chain Protocol Guarantees
               </div>
               <p>· Core is verified inside the green 2×2 center zone; invalid cores use FHE RNG.</p>
-              <p>· Overlapping traps are automatically stripped so every vault stays solvable.</p>
-              <p>· Board handles stay locked (contract-only) until cracked or expired.</p>
+              <p>· Seed solvency is cryptographically verified via public <code className="text-[#E5A00D]">seedFunded</code>.</p>
+              <p>· Architect creators cannot self-raid; board handles stay locked until KMS audit.</p>
             </div>
           </div>
 
@@ -471,27 +469,41 @@ export function ArchitectStudio({
               if (!isConnected) {
                 sfx.click();
                 onOpenWalletModal();
+              } else if (wrongChain) {
+                switchToSepolia();
               } else if (needsInitialFaucet) {
                 void claimFaucet();
               } else {
                 void handleDeployVault();
               }
             }}
-            disabled={isConnected && (wrongChain || !CONTRACTS_READY || submitting || claimingFaucet)}
-            className="chamfer-sm flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] active:scale-[0.98] disabled:opacity-40"
+            disabled={
+              isConnected &&
+              !wrongChain &&
+              (!CONTRACTS_READY || submitting || claimingFaucet || operator.isPending || isSwitching)
+            }
+            className="chamfer-sm flex h-11 w-full items-center justify-center gap-2 bg-[#E5A00D] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(229,160,13,0.45)] transition-[transform,background-color,opacity] duration-150 hover:bg-[#F0B429] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F1F4F8] focus-visible:ring-inset active:scale-[0.98] disabled:opacity-40"
           >
-            {(submitting || claimingFaucet) && <SpinnerGap className="h-4 w-4 animate-spin" />}
+            {(submitting || claimingFaucet || operator.isPending || isSwitching) && (
+              <SpinnerGap className="h-4 w-4 animate-spin" />
+            )}
             {!isConnected
               ? "Connect Wallet"
               : wrongChain
-                ? "Switch to Sepolia"
+                ? isSwitching
+                  ? "Switching..."
+                  : "Switch to Sepolia"
                 : needsInitialFaucet
                   ? claimingFaucet
                     ? "Minting 500 dCHIP..."
                     : "Claim 500 Free dCHIP"
-                  : mode === "genesis"
-                    ? "Deploy Genesis Vault"
-                    : "Encrypt & Deploy Vault"}
+                  : !operator.isOperator
+                    ? mode === "genesis"
+                      ? "Authorize & Deploy Genesis"
+                      : "Authorize & Encrypt Vault"
+                    : mode === "genesis"
+                      ? "Deploy Genesis Vault"
+                      : "Encrypt & Deploy Vault"}
           </button>
         </div>
       </section>

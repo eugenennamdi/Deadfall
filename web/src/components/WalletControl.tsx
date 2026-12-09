@@ -3,13 +3,10 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  useAccount,
   useBalance,
-  useChainId,
   useConnect,
   useConnectors,
   useDisconnect,
-  useSwitchChain,
   type Connector,
 } from "wagmi";
 import { formatEther } from "viem";
@@ -32,6 +29,7 @@ import {
   shortHex,
 } from "@/lib/contracts";
 import { sfx } from "@/lib/sfx";
+import { useSepoliaWallet } from "@/hooks/useDeadfallData";
 import { DeadfallMark, EthereumIcon } from "@/components/BrandAssets";
 import {
   Dialog,
@@ -53,6 +51,8 @@ interface WalletControlProps {
   onModalOpenChange?: (open: boolean) => void;
 }
 
+const SEPOLIA_FAUCET_URL = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
+
 export function WalletControl({
   isOperator,
   onApproveOperator,
@@ -60,12 +60,17 @@ export function WalletControl({
   modalOpen: controlledOpen,
   onModalOpenChange,
 }: WalletControlProps) {
-  const { address, isConnected, connector: activeConnector } = useAccount();
-  const chainId = useChainId();
+  const {
+    address,
+    isConnected,
+    connector: activeConnector,
+    wrongChain,
+    switchToSepolia,
+    isSwitching,
+  } = useSepoliaWallet();
   const connectors = useConnectors();
   const { connectAsync, isPending: isConnecting } = useConnect();
   const { disconnect } = useDisconnect();
-  const { switchChain, isPending: isSwitching } = useSwitchChain();
   const { data: ethBalance } = useBalance({
     address,
     chainId: SEPOLIA_CHAIN_ID,
@@ -82,11 +87,11 @@ export function WalletControl({
   const [connectingUid, setConnectingUid] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const wrongChain = isConnected && chainId !== SEPOLIA_CHAIN_ID;
-
   const rankedConnectors = useMemo(() => {
     const eip6963 = connectors.filter((c) => c.id !== "injected" && c.id !== "walletConnect");
-    const genericInjected = connectors.filter((c) => c.id === "injected");
+    const hasWindowEth =
+      typeof window !== "undefined" && Boolean((window as { ethereum?: unknown }).ethereum);
+    const genericInjected = hasWindowEth ? connectors.filter((c) => c.id === "injected") : [];
     const wc = connectors.filter((c) => c.id === "walletConnect");
     const browserWallets = eip6963.length > 0 ? eip6963 : genericInjected;
     return [...browserWallets, ...wc];
@@ -95,7 +100,6 @@ export function WalletControl({
   async function handleSelectWallet(connector: Connector) {
     sfx.click();
     setConnectingUid(connector.uid);
-    // Close our Radix dialog before Reown/WalletConnect launches its QR modal so focus isn't trapped.
     if (connector.id === "walletConnect") {
       setModalOpen(false);
     }
@@ -134,7 +138,7 @@ export function WalletControl({
             sfx.click();
             setModalOpen(true);
           }}
-          className="chamfer-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[#E5A00D] px-2.5 font-display text-[11px] font-bold tracking-[0.12em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#F0B429] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F1F4F8] active:scale-[0.96] sm:px-3.5 sm:tracking-[0.14em]"
+          className="chamfer-sm inline-flex h-8 shrink-0 items-center gap-1.5 bg-[#E5A00D] px-2.5 font-display text-[11px] font-bold tracking-[0.12em] text-[#07090C] uppercase transition-[transform,background-color] duration-150 hover:bg-[#F0B429] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F1F4F8] focus-visible:ring-inset active:scale-[0.96] sm:px-3.5 sm:tracking-[0.14em]"
         >
           <span className="sm:hidden">Connect</span>
           <span className="hidden sm:inline">Connect Wallet</span>
@@ -161,11 +165,11 @@ export function WalletControl({
               <div className="flex flex-col gap-2">
                 {rankedConnectors.length === 0 ? (
                   <div className="rounded-[2px] bg-[#080B10] p-4 text-center shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset]">
-                    <Wallet className="mx-auto mb-2 h-5 w-5 text-[#6D7788]" />
+                    <Wallet className="mx-auto mb-2 h-5 w-5 text-[#828D9F]" />
                     <p className="text-xs font-medium text-[#D5DDE8]">
                       No browser wallet extension detected.
                     </p>
-                    <p className="mt-1 font-mono text-[11px] text-[#6D7788]">
+                    <p className="mt-1 font-mono text-[11px] text-[#828D9F]">
                       Install MetaMask, Rabby, Rainbow, or Coinbase Wallet and reload.
                     </p>
                   </div>
@@ -201,7 +205,7 @@ export function WalletControl({
                             <div className="text-sm font-medium text-[#F1F4F8]">
                               {c.name === "Injected" ? "Browser Wallet" : c.name}
                             </div>
-                            <div className="font-mono text-[10px] text-[#6D7788]">
+                            <div className="font-mono text-[10px] text-[#828D9F]">
                               {isWc
                                 ? "Mobile & QR via Reown"
                                 : isDetected
@@ -224,10 +228,10 @@ export function WalletControl({
                 )}
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3 font-mono text-[10px] text-[#6D7788]">
+              <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3 font-mono text-[10px] text-[#828D9F]">
                 <span>Ethereum Sepolia (11155111)</span>
                 <a
-                  href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia"
+                  href={SEPOLIA_FAUCET_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-[#C4CDD8] hover:text-[#E5A00D]"
@@ -247,19 +251,19 @@ export function WalletControl({
     return (
       <button
         type="button"
-        onClick={() => {
-          sfx.click();
-          switchChain({ chainId: SEPOLIA_CHAIN_ID });
-        }}
+        onClick={switchToSepolia}
         disabled={isSwitching}
-        className="chamfer-sm inline-flex h-8 items-center gap-1.5 bg-[#E04646]/15 px-3 font-display text-[11px] font-bold tracking-[0.12em] text-[#F27A7A] uppercase shadow-[0_0_0_1px_rgba(224,70,70,0.45)_inset] transition-[transform,background-color] duration-150 hover:bg-[#E04646]/25 active:scale-[0.97] disabled:opacity-40"
+        className="chamfer-sm inline-flex h-8 shrink-0 items-center gap-1 bg-[#E04646]/15 px-2.5 font-display text-[11px] font-bold tracking-[0.1em] text-[#F27A7A] uppercase shadow-[0_0_0_1px_rgba(224,70,70,0.45)_inset] transition-[transform,background-color] duration-150 hover:bg-[#E04646]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F27A7A] focus-visible:ring-inset active:scale-[0.97] disabled:opacity-40 sm:gap-1.5 sm:px-3"
       >
         {isSwitching ? (
           <SpinnerGap className="h-3.5 w-3.5 animate-spin" />
         ) : (
           <WarningCircle weight="fill" className="h-3.5 w-3.5" />
         )}
-        {isSwitching ? "Switching..." : "Switch to Sepolia"}
+        <span className="sm:hidden">{isSwitching ? "..." : "Sepolia!"}</span>
+        <span className="hidden sm:inline">
+          {isSwitching ? "Switching..." : "Switch to Sepolia"}
+        </span>
       </button>
     );
   }
@@ -267,6 +271,7 @@ export function WalletControl({
   const formattedEth = ethBalance
     ? Number(formatEther(ethBalance.value)).toFixed(3)
     : "0.000";
+  const needsSepoliaGas = !ethBalance || ethBalance.value === 0n;
 
   return (
     <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
@@ -274,17 +279,22 @@ export function WalletControl({
         <button
           type="button"
           onClick={() => sfx.click()}
-          className="inline-flex h-8 items-center gap-2 rounded-[2px] bg-[#121721] px-2.5 font-mono text-xs text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#171E2C] hover:shadow-[0_0_0_1px_rgba(229,160,13,0.4)_inset] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.97]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#121721] px-2 font-mono text-xs text-[#F1F4F8] shadow-[0_0_0_1px_rgba(241,244,248,0.12)_inset] transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#171E2C] hover:shadow-[0_0_0_1px_rgba(229,160,13,0.4)_inset] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5A00D] active:scale-[0.97] sm:gap-2 sm:px-2.5"
         >
           <EthereumIcon className="h-3.5 w-2.5 shrink-0 text-[#B8C4F0]" />
           <span className="hidden text-[#8B95A5] tabular-nums sm:inline">
             {formattedEth} ETH
           </span>
           <span className="hidden h-3 w-px bg-white/10 sm:inline" />
-          <span className="font-semibold tabular-nums">{shortHex(address ?? "", 4, 4)}</span>
+          <span className="font-semibold tabular-nums sm:hidden">
+            {shortHex(address ?? "", 2, 3)}
+          </span>
+          <span className="hidden font-semibold tabular-nums sm:inline">
+            {shortHex(address ?? "", 4, 4)}
+          </span>
           <CaretDown
             weight="bold"
-            className={`h-3 w-3 text-[#6D7788] transition-transform duration-150 ${
+            className={`h-3 w-3 text-[#828D9F] transition-transform duration-150 ${
               popoverOpen ? "rotate-180" : ""
             }`}
           />
@@ -318,6 +328,7 @@ export function WalletControl({
             <button
               type="button"
               onClick={handleCopyAddress}
+              aria-label="Copy wallet address"
               title="Copy address"
               className="relative flex h-7 w-7 items-center justify-center rounded-[2px] bg-[#141A24] text-[#B8C2D1] shadow-[0_0_0_1px_rgba(241,244,248,0.09)_inset] transition-[transform,background-color] duration-150 hover:bg-[#1C2432] active:scale-[0.95]"
             >
@@ -348,14 +359,28 @@ export function WalletControl({
           </div>
 
           <div className="mb-3 space-y-1.5 border-y border-white/[0.08] py-2.5 font-mono text-[11px]">
-            <div className="flex items-center justify-between">
-              <span className="text-[#6D7788]">Sepolia Gas</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#828D9F]">Sepolia Gas</span>
               <span className="font-semibold text-[#D5DDE8] tabular-nums">
                 {formattedEth} ETH
               </span>
             </div>
+            {needsSepoliaGas && (
+              <div className="flex items-center justify-between gap-2 rounded-[2px] bg-[#E5A00D]/10 px-2 py-1 text-[10px]">
+                <span className="text-[#F5CA5C]">Need gas for Sepolia?</span>
+                <a
+                  href={SEPOLIA_FAUCET_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 font-semibold text-[#E5A00D] underline underline-offset-2 hover:text-[#F0B429]"
+                >
+                  ETH Faucet
+                  <ArrowSquareOut className="h-2.5 w-2.5" />
+                </a>
+              </div>
+            )}
             <div className="flex items-center justify-between">
-              <span className="text-[#6D7788]">ERC-7984 Operator</span>
+              <span className="text-[#828D9F]">ERC-7984 Operator</span>
               {isOperator ? (
                 <span className="inline-flex items-center gap-1 text-[#22B573]">
                   <ShieldCheck weight="fill" className="h-3.5 w-3.5" />

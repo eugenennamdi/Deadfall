@@ -2,9 +2,9 @@
   "network": "sepolia",
   "chainId": 11155111,
   "deployer": "0x6534E6236C8EE37dCFCA91891DDda47cA6aa9305",
-  "deployedAt": "2026-12-06T11:45:37.032Z",
+  "deployedAt": "2026-12-09T01:46:01.734Z",
   "contracts": {
     "DeadfallChip": "0xa16852426A742bAD68d22e30f3DC3Fe9Bd1ac11D",
-    "Deadfall": "0x267D9380f6b6c811A59c886C392aF77fD4a6EA3a"
+    "Deadfall": "0x776e87BF6d04D71CD49eceA5F34B6F98eFf44DbF"
   }
 }

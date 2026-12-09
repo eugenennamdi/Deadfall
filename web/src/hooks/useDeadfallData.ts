@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { useConfidentialIsOperator, useConfidentialSetOperator } from "@zama-fhe/react-sdk";
 import { toast } from "sonner";
-import type { Address, Hex } from "viem";
+import {
+  decodeEventLog,
+  type Address,
+  type Hex,
+  type PublicClient,
+  type TransactionReceipt,
+} from "viem";
 import {
   CHIP_ADDRESS,
   CONTRACTS_READY,
@@ -42,7 +48,7 @@ export interface VaultHandlesData {
   coreMask: Hex;
   potBalance: Hex;
   isCracked: Hex;
-  winner: Hex;
+  seedFunded: Hex;
 }
 
 export interface RaidRecordData {
@@ -60,7 +66,7 @@ export interface RaidRecordData {
 }
 
 export interface VaultActivityEvent {
-  kind: "created" | "raid" | "audited";
+  kind: "created" | "raid" | "crackFinalized" | "expiryTriggered" | "audited";
   blockNumber: bigint;
   txHash: Hex;
   actor?: Address;
@@ -69,12 +75,98 @@ export interface VaultActivityEvent {
   coreHandle?: Hex;
 }
 
-export function useVaultList() {
+/**
+ * Reliable wallet & chain hook for single-chain Wagmi configs.
+ * Reads `chainId` directly from `useAccount()` (never `useChainId()`, which stays pinned to Sepolia
+ * even when the connected wallet is on Mainnet or another L2).
+ */
+export function useSepoliaWallet() {
+  const { address, isConnected, chainId, connector } = useAccount();
+  const { switchChain, isPending: isSwitching } = useSwitchChain();
+  const wrongChain = Boolean(isConnected && chainId !== undefined && chainId !== SEPOLIA_CHAIN_ID);
+
+  const switchToSepolia = useCallback(() => {
+    sfx.click();
+    switchChain(
+      { chainId: SEPOLIA_CHAIN_ID },
+      {
+        onError: (err) => {
+          toast.error(err.message?.slice(0, 110) || "Failed to switch network to Sepolia.");
+        },
+      },
+    );
+  }, [switchChain]);
+
+  return {
+    address,
+    isConnected,
+    chainId,
+    connector,
+    wrongChain,
+    switchToSepolia,
+    isSwitching,
+  };
+}
+
+/** Waits for receipt and throws a clear error if the transaction reverted on-chain. */
+export async function waitForSuccessReceipt(
+  publicClient: PublicClient,
+  hash: Hex,
+): Promise<TransactionReceipt> {
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") {
+    throw new Error("Transaction reverted on-chain. Check vault status, dCHIP balance, or operator.");
+  }
+  return receipt;
+}
+
+function isAbortableError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes("user rejected") ||
+    msg.includes("user denied") ||
+    msg.includes("rejected the request") ||
+    msg.includes("signingrejected") ||
+    msg.includes("cancelled") ||
+    msg.includes("canceled") ||
+    msg.includes("chain") ||
+    msg.includes("connector")
+  );
+}
+
+/**
+ * Retries transient Zama Sepolia coprocessor / KMS indexing lag (typically 8-20s after tx confirmation)
+ * while immediately aborting on user signing rejection or network mismatches.
+ */
+export async function retryCoprocessor<T>(
+  fn: () => Promise<T>,
+  opts?: { attempts?: number; delayMs?: number; onRetry?: (attempt: number, max: number) => void },
+): Promise<T> {
+  const attempts = opts?.attempts ?? 6;
+  const delayMs = opts?.delayMs ?? 3500;
+  let lastErr: unknown;
+
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (isAbortableError(err) || i === attempts) {
+        throw err;
+      }
+      opts?.onRetry?.(i + 1, attempts);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+  throw lastErr;
+}
+
+export function useVaultList(enabled = true) {
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
 
   return useQuery({
     queryKey: ["deadfall", "vaults", DEADFALL_ADDRESS],
-    enabled: Boolean(publicClient && CONTRACTS_READY),
+    enabled: Boolean(enabled && publicClient && CONTRACTS_READY),
     refetchInterval: 15_000,
     queryFn: async (): Promise<VaultSummaryData[]> => {
       if (!publicClient) return [];
@@ -117,12 +209,12 @@ export function useVaultList() {
   });
 }
 
-export function useVaultHandles(vaultId: number | null) {
+export function useVaultHandles(vaultId: number | null, enabled = true) {
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
 
   return useQuery({
     queryKey: ["deadfall", "vaultHandles", DEADFALL_ADDRESS, vaultId],
-    enabled: Boolean(publicClient && CONTRACTS_READY && vaultId !== null),
+    enabled: Boolean(enabled && publicClient && CONTRACTS_READY && vaultId !== null),
     refetchInterval: 15_000,
     queryFn: async (): Promise<VaultHandlesData | null> => {
       if (!publicClient || vaultId === null) return null;
@@ -136,64 +228,153 @@ export function useVaultHandles(vaultId: number | null) {
   });
 }
 
+interface BlockscoutLogItem {
+  block_number: number;
+  transaction_hash: Hex;
+  data: Hex;
+  topics: Array<Hex | null>;
+}
+
+function appendDecodedEvent(
+  byVault: Record<number, VaultActivityEvent[]>,
+  seen: Set<string>,
+  eventName: string,
+  args: Record<string, unknown>,
+  blockNumber: bigint,
+  txHash: Hex,
+) {
+  const vid = args.vaultId !== undefined ? Number(args.vaultId as bigint) : undefined;
+  if (vid === undefined) return;
+  const raidId = args.raidId !== undefined ? Number(args.raidId as bigint) : undefined;
+  const dedupeKey = `${vid}:${eventName}:${txHash.toLowerCase()}:${raidId ?? ""}`;
+  if (seen.has(dedupeKey)) return;
+  seen.add(dedupeKey);
+
+  const list = (byVault[vid] ??= []);
+  if (eventName === "VaultCreated") {
+    list.push({
+      kind: "created",
+      blockNumber,
+      txHash,
+      actor: args.creator as Address | undefined,
+      trapHandle: args.trapMaskHandle as Hex | undefined,
+      coreHandle: args.coreMaskHandle as Hex | undefined,
+    });
+  } else if (eventName === "RaidExecuted") {
+    list.push({
+      kind: "raid",
+      blockNumber,
+      txHash,
+      actor: args.raider as Address | undefined,
+      raidId,
+      trapHandle: args.updatedTrapMaskHandle as Hex | undefined,
+    });
+  } else if (eventName === "VaultCrackFinalized") {
+    list.push({
+      kind: "crackFinalized",
+      blockNumber,
+      txHash,
+      actor: args.winner as Address | undefined,
+      raidId,
+    });
+  } else if (eventName === "VaultExpiryAuditTriggered") {
+    list.push({
+      kind: "expiryTriggered",
+      blockNumber,
+      txHash,
+      actor: args.triggeredBy as Address | undefined,
+    });
+  } else if (eventName === "VaultAudited") {
+    list.push({
+      kind: "audited",
+      blockNumber,
+      txHash,
+    });
+  }
+}
+
 /**
- * Fetches live Sepolia VaultCreated, RaidExecuted, and VaultAudited logs in ONE shared eth_getLogs call
- * (bounded to 9,500 blocks so both publicnode and drpc succeed with zero HTTP 400s) and filters per vault.
+ * Fetches permanent unpruned contract event history via Blockscout's Sepolia v2 API (decoded locally
+ * with viem against DEADFALL_ABI) and merges fresh RPC logs from the latest 4,000 blocks so brand-new
+ * raids appear instantaneously and historical mutation chains never expire past RPC pruning windows.
  */
-export function useVaultActivity(vaultId: number | null) {
+export function useVaultActivity(vaultId: number | null, enabled = true) {
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
 
   const query = useQuery({
     queryKey: ["deadfall", "allActivity", DEADFALL_ADDRESS],
-    enabled: Boolean(publicClient && CONTRACTS_READY),
+    enabled: Boolean(enabled && publicClient && CONTRACTS_READY),
     refetchInterval: 20_000,
     queryFn: async (): Promise<Record<number, VaultActivityEvent[]>> => {
       if (!publicClient) return {};
-      try {
-        const latest = await publicClient.getBlockNumber();
-        const fromBlock = latest > 9_500n ? latest - 9_500n : 0n;
-        const logs = await publicClient.getContractEvents({
-          address: DEADFALL_ADDRESS,
-          abi: DEADFALL_ABI,
-          fromBlock,
-          toBlock: latest,
-        });
+      const byVault: Record<number, VaultActivityEvent[]> = {};
+      const seen = new Set<string>();
 
-        const byVault: Record<number, VaultActivityEvent[]> = {};
-        for (const l of logs) {
-          const vid = l.args.vaultId !== undefined ? Number(l.args.vaultId) : undefined;
-          if (vid === undefined) continue;
-          const list = (byVault[vid] ??= []);
-          if (l.eventName === "VaultCreated") {
-            list.push({
-              kind: "created",
-              blockNumber: l.blockNumber,
-              txHash: l.transactionHash,
-              actor: l.args.creator,
-              trapHandle: l.args.trapMaskHandle,
-              coreHandle: l.args.coreMaskHandle,
+      const [bsResult, rpcResult] = await Promise.allSettled([
+        fetch(
+          `https://eth-sepolia.blockscout.com/api/v2/addresses/${DEADFALL_ADDRESS}/logs`,
+          { headers: { Accept: "application/json" } },
+        ).then((r) => (r.ok ? (r.json() as Promise<{ items?: BlockscoutLogItem[] }>) : null)),
+        (async () => {
+          const latest = await publicClient.getBlockNumber();
+          const fromBlock = latest > 4_000n ? latest - 4_000n : 0n;
+          return publicClient.getContractEvents({
+            address: DEADFALL_ADDRESS,
+            abi: DEADFALL_ABI,
+            fromBlock,
+            toBlock: latest,
+          });
+        })(),
+      ]);
+
+      if (bsResult.status === "fulfilled" && bsResult.value?.items) {
+        for (const item of bsResult.value.items) {
+          const topics = item.topics.filter((t): t is Hex => Boolean(t));
+          if (topics.length === 0) continue;
+          try {
+            const decoded = decodeEventLog({
+              abi: DEADFALL_ABI,
+              data: item.data,
+              topics: topics as [Hex, ...Hex[]],
             });
-          } else if (l.eventName === "RaidExecuted") {
-            list.push({
-              kind: "raid",
-              blockNumber: l.blockNumber,
-              txHash: l.transactionHash,
-              actor: l.args.raider,
-              raidId: l.args.raidId !== undefined ? Number(l.args.raidId) : undefined,
-              trapHandle: l.args.updatedTrapMaskHandle,
-            });
-          } else if (l.eventName === "VaultAudited") {
-            list.push({
-              kind: "audited",
-              blockNumber: l.blockNumber,
-              txHash: l.transactionHash,
-            });
+            appendDecodedEvent(
+              byVault,
+              seen,
+              decoded.eventName,
+              (decoded.args ?? {}) as Record<string, unknown>,
+              BigInt(item.block_number),
+              item.transaction_hash,
+            );
+          } catch {
+            // Skip unrelated or non-matching logs
           }
         }
-        return byVault;
-      } catch {
-        return {};
       }
+
+      if (rpcResult.status === "fulfilled") {
+        for (const l of rpcResult.value) {
+          appendDecodedEvent(
+            byVault,
+            seen,
+            l.eventName,
+            (l.args ?? {}) as Record<string, unknown>,
+            l.blockNumber,
+            l.transactionHash,
+          );
+        }
+      }
+
+      for (const list of Object.values(byVault)) {
+        list.sort((a, b) =>
+          a.blockNumber === b.blockNumber
+            ? (a.raidId ?? -1) - (b.raidId ?? -1)
+            : a.blockNumber < b.blockNumber
+              ? -1
+              : 1,
+        );
+      }
+
+      return byVault;
     },
   });
 
@@ -267,17 +448,34 @@ export function useChipBalanceHandle(account: Address | undefined) {
   });
 }
 
+function isZamaQueryKey(queryKey: readonly unknown[]): boolean {
+  const head = queryKey[0];
+  return typeof head === "string" && (head === "zama" || head.startsWith("zama."));
+}
+
 export function useRefreshDeadfall() {
   const queryClient = useQueryClient();
-  return () => {
+  return useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["deadfall"] });
-    void queryClient.invalidateQueries({ queryKey: ["zama"] });
-  };
+    void queryClient.invalidateQueries({
+      predicate: (q) => isZamaQueryKey(q.queryKey),
+    });
+  }, [queryClient]);
+}
+
+export function useAwaitRefreshDeadfall() {
+  const queryClient = useQueryClient();
+  return useCallback(async () => {
+    await Promise.all([
+      queryClient.refetchQueries({ queryKey: ["deadfall"] }),
+      queryClient.invalidateQueries({ predicate: (q) => isZamaQueryKey(q.queryKey) }),
+    ]);
+  }, [queryClient]);
 }
 
 /** Shared 1-click Sepolia dCHIP faucet hook used by TopBar, BreachBoard, and ArchitectStudio. */
 export function useDeadfallFaucet() {
-  const { address } = useAccount();
+  const { address, wrongChain } = useSepoliaWallet();
   const publicClient = usePublicClient({ chainId: SEPOLIA_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
   const refresh = useRefreshDeadfall();
@@ -285,7 +483,7 @@ export function useDeadfallFaucet() {
   const [mintedFlash, setMintedFlash] = useState(false);
 
   async function claimFaucet() {
-    if (!address || !publicClient || !CONTRACTS_READY || minting) return;
+    if (!address || wrongChain || !publicClient || !CONTRACTS_READY || minting) return;
     sfx.click();
     setMinting(true);
     const toastId = toast.loading("Minting 500 encrypted dCHIP on Sepolia...");
@@ -296,7 +494,7 @@ export function useDeadfallFaucet() {
         functionName: "faucet",
         chainId: SEPOLIA_CHAIN_ID,
       });
-      await publicClient.waitForTransactionReceipt({ hash });
+      await waitForSuccessReceipt(publicClient, hash);
       sfx.intelSafe();
       setMintedFlash(true);
       refresh();
@@ -322,10 +520,9 @@ export function useDeadfallFaucet() {
 
 /** Shared ERC-7984 operator authorization state + helper for Deadfall.sol. */
 export function useDeadfallOperator(enabled = true) {
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  const { address, isConnected, wrongChain } = useSepoliaWallet();
   const refresh = useRefreshDeadfall();
-  const ready = Boolean(enabled && isConnected && chainId === SEPOLIA_CHAIN_ID && CONTRACTS_READY && address);
+  const ready = Boolean(enabled && isConnected && !wrongChain && CONTRACTS_READY && address);
 
   const { data: isOperator, refetch } = useConfidentialIsOperator(
     {

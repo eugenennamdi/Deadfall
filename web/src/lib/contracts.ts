@@ -10,8 +10,12 @@ export const CHIP_ADDRESS = (
 ) as Address;
 
 export const DEADFALL_ADDRESS = (
-  process.env.NEXT_PUBLIC_DEADFALL_ADDRESS || "0x267D9380f6b6c811A59c886C392aF77fD4a6EA3a"
+  process.env.NEXT_PUBLIC_DEADFALL_ADDRESS || "0x776e87BF6d04D71CD49eceA5F34B6F98eFf44DbF"
 ) as Address;
+
+/** Official Zama FHEVM Coprocessor ACL contract on Ethereum Sepolia. */
+export const ZAMA_SEPOLIA_ACL_ADDRESS =
+  "0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D" as Address;
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
 export const ZERO_BYTES32 =
@@ -30,12 +34,16 @@ export function etherscanTxUrl(hash: string): string {
 
 export function formatDchip(raw: bigint | number, decimals = DCHIP_DECIMALS): string {
   const value = typeof raw === "number" ? BigInt(Math.trunc(raw)) : raw;
+  const neg = value < 0n;
+  const abs = neg ? -value : value;
+  const sign = neg ? "-" : "";
   const divisor = 10n ** BigInt(decimals);
-  const whole = value / divisor;
-  const frac = value % divisor;
-  if (frac === 0n) return whole.toLocaleString("en-US");
-  const fracStr = frac.toString().padStart(decimals, "0").replace(/0+$/, "").slice(0, 2);
-  return `${whole.toLocaleString("en-US")}.${fracStr}`;
+  const whole = abs / divisor;
+  const frac = abs % divisor;
+  if (frac === 0n) return `${sign}${whole.toLocaleString("en-US")}`;
+  const frac2 = frac.toString().padStart(decimals, "0").slice(0, 2).replace(/0+$/, "");
+  if (!frac2) return whole === 0n ? `${sign}<0.01` : `${sign}${whole.toLocaleString("en-US")}`;
+  return `${sign}${whole.toLocaleString("en-US")}.${frac2}`;
 }
 
 /** Parses non-negative decimal dCHIP input safely into 6-decimal base units (returns 0n if invalid). */
@@ -57,10 +65,16 @@ export const DEADFALL_CHIP_ABI = parseAbi([
   "function confidentialBalanceOf(address account) external view returns (bytes32)",
 ]);
 
+export const ZAMA_ACL_ABI = parseAbi([
+  "function isAllowedForDecryption(bytes32 handle) external view returns (bool)",
+  "function persistAllowed(bytes32 handle, address account) external view returns (bool)",
+]);
+
 export const DEADFALL_ABI = parseAbi([
   "struct VaultSummary { uint256 id; uint8 mode; uint8 status; address creator; uint64 entryFee; uint64 shieldFee; uint64 declaredSeedPot; uint64 createdAt; uint64 expiresAt; uint32 raidCount; address publicWinner; uint256 winningRaidId; uint16 revealedInitialTraps; uint16 revealedRemainingTraps; uint16 revealedCore; }",
-  "struct VaultHandles { bytes32 initialTrapMask; bytes32 trapMask; bytes32 coreMask; bytes32 potBalance; bytes32 isCracked; bytes32 winner; }",
+  "struct VaultHandles { bytes32 initialTrapMask; bytes32 trapMask; bytes32 coreMask; bytes32 potBalance; bytes32 isCracked; bytes32 seedFunded; }",
   "struct RaidRecord { uint256 raidId; uint256 vaultId; address raider; uint64 timestamp; bytes32 won; bytes32 pathValid; bytes32 survivedSteps; bytes32 intelTraps; bytes32 intelSafe; bytes32 sonarTile; bytes32 sonarTraps; }",
+  "error InvalidChipAddress()",
   "error InvalidVaultParams()",
   "error VaultNotFound(uint256 vaultId)",
   "error VaultNotActive(uint256 vaultId)",
@@ -69,8 +83,12 @@ export const DEADFALL_ABI = parseAbi([
   "error RaidNotFound(uint256 vaultId, uint256 raidId)",
   "error RaidDidNotWin()",
   "error VaultNotPendingAudit(uint256 vaultId)",
-  "event VaultCreated(uint256 indexed vaultId, uint8 mode, address indexed creator, uint64 entryFee, uint64 shieldFee, uint64 expiresAt, bytes32 trapMaskHandle, bytes32 coreMaskHandle, bytes32 potBalanceHandle)",
+  "error CreatorCannotRaidArchitectVault()",
+  "error VaultAlreadyFinalized(uint256 vaultId)",
+  "event VaultCreated(uint256 indexed vaultId, uint8 mode, address indexed creator, uint64 entryFee, uint64 shieldFee, uint64 expiresAt, bytes32 trapMaskHandle, bytes32 coreMaskHandle, bytes32 potBalanceHandle, bytes32 seedFundedHandle)",
   "event RaidExecuted(uint256 indexed vaultId, uint256 indexed raidId, address indexed raider, bytes32 wonHandle, bytes32 pathValidHandle, bytes32 survivedStepsHandle, bytes32 intelTrapsHandle, bytes32 intelSafeHandle, bytes32 updatedTrapMaskHandle)",
+  "event VaultCrackFinalized(uint256 indexed vaultId, uint256 indexed raidId, address indexed winner)",
+  "event VaultExpiryAuditTriggered(uint256 indexed vaultId, address indexed triggeredBy)",
   "event VaultAudited(uint256 indexed vaultId, uint16 initialTraps, uint16 remainingTraps, uint16 coreMask)",
   "function vaultCount() external view returns (uint256)",
   "function getVaultSummary(uint256 vaultId) external view returns (VaultSummary)",

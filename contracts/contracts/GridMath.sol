@@ -68,9 +68,7 @@ library GridMath {
 
     /// @notice Converts an encrypted 4-bit tile index (0..15) into a 1-hot `euint16` bitmask.
     function bitMaskFromIndex4(euint8 idx4) internal returns (euint16) {
-        // Explicit mask to 0..15 guarantees shift amount < 16 across all FHEVM protocol versions.
-        euint8 bounded = FHE.and(idx4, uint8(15));
-        return FHE.shl(FHE.asEuint16(uint16(1)), bounded);
+        return FHE.shl(FHE.asEuint16(uint16(1)), idx4);
     }
 
     /// @notice Maps a uniform 2-bit encrypted index (0..3) onto the 4 inner core tiles {5, 6, 9, 10}.

@@ -99,6 +99,8 @@ class TacticalAudio {
   }
 
   hover(): void {
+    // Only play subtle hover ticks once a user gesture has already unlocked Web Audio.
+    if (this.ctx?.state !== "running") return;
     this.tone({ freq: 1200, endFreq: 900, duration: 0.018, type: "sine", gain: 0.018 });
   }
 
@@ -132,6 +134,13 @@ class TacticalAudio {
     } else {
       this.tone({ freq: 440, endFreq: 160, duration: 0.14, type: "triangle", gain: 0.05 });
     }
+  }
+
+  shieldAbsorb(): void {
+    // Crisp metallic kinetic deflection ring + damped sub-impact
+    this.tone({ freq: 165, endFreq: 72, duration: 0.14, type: "sine", gain: 0.1 });
+    this.tone({ freq: 920, endFreq: 1380, duration: 0.18, type: "triangle", gain: 0.065, delay: 0.015 });
+    this.tone({ freq: 1480, endFreq: 1120, duration: 0.22, type: "sine", gain: 0.045, delay: 0.05 });
   }
 
   breachLaunch(): void {

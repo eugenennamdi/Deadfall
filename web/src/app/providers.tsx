@@ -14,17 +14,20 @@ import { web } from "@zama-fhe/sdk/web";
 import { sepolia as fheSepolia, type FheChain } from "@zama-fhe/sdk/chains";
 
 const CUSTOM_RPC = process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim();
-const PRIMARY_RPC = CUSTOM_RPC || "https://ethereum-sepolia-rpc.publicnode.com";
+const DEFAULT_RPCS = [
+  "https://ethereum-sepolia-rpc.publicnode.com",
+  "https://1rpc.io/sepolia",
+  "https://rpc.sepolia.org",
+];
+const RPC_LIST = Array.from(new Set([...(CUSTOM_RPC ? [CUSTOM_RPC] : []), ...DEFAULT_RPCS]));
+const PRIMARY_RPC = RPC_LIST[0]!;
+
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://playdeadfall.vercel.app";
 const WC_PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim();
 
 const sepoliaTransport = fallback(
-  [
-    ...(CUSTOM_RPC ? [http(CUSTOM_RPC)] : []),
-    http("https://ethereum-sepolia-rpc.publicnode.com"),
-    http("https://sepolia.drpc.org"),
-  ],
+  RPC_LIST.map((url) => http(url, { timeout: 12_000, retryCount: 1 })),
   { rank: false },
 );
 
@@ -66,16 +69,17 @@ const deadfallSepoliaFhe = {
   network: PRIMARY_RPC,
 } as const satisfies FheChain;
 
-// Zama Sepolia testnet relayer is open (no API key required).
-const zamaConfig = createZamaConfig({
-  wagmiConfig,
-  chains: [deadfallSepoliaFhe],
-  relayers: {
-    [deadfallSepoliaFhe.id]: web(),
-  },
-  storage: indexedDBStorage,
-  permitStorage: indexedDBStorage,
-});
+function buildZamaConfig() {
+  return createZamaConfig({
+    wagmiConfig,
+    chains: [deadfallSepoliaFhe],
+    relayers: {
+      [deadfallSepoliaFhe.id]: web(),
+    },
+    storage: indexedDBStorage,
+    permitStorage: indexedDBStorage,
+  });
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -89,6 +93,9 @@ export function Providers({ children }: { children: ReactNode }) {
         },
       }),
   );
+
+  // Scoped per provider mount so React 19 Strict Mode never reuses a disposed SDK instance.
+  const [zamaConfig] = useState(() => buildZamaConfig());
 
   return (
     <MotionConfig reducedMotion="user">

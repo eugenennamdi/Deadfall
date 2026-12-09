@@ -3,7 +3,6 @@ pragma solidity ^0.8.27;
 
 import {
     FHE,
-    eaddress,
     ebool,
     euint8,
     euint16,
@@ -19,8 +18,9 @@ import {GridMath} from "./GridMath.sol";
 /// @title Deadfall
 /// @notice Asynchronous confidential 4x4 heist game on Zama FHEVM.
 ///         Encrypted boards (Genesis zero-knowledge RNG or Architect custom), encrypted
-///         4-step raid paths + Aegis Shield, persistent mutating encrypted traps, selective
-///         per-raider ACL intel, confidential ERC-7984 stakes, and KMS-verified post-game audits.
+///         4-step raid paths + Aegis Shield, persistent mutating encrypted traps, homomorphic
+///         Proximity Sonar (0-4 adjacent traps), selective per-raider ACL intel, confidential
+///         ERC-7984 stakes with solvency & late-raider refund guards, and KMS-verified audits.
 contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
     enum VaultMode {
         GENESIS,
@@ -56,7 +56,7 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         euint16 coreMask;
         euint64 potBalance;
         ebool isCracked;
-        eaddress winner;
+        ebool seedFunded;
     }
 
     struct VaultSummary {
@@ -83,7 +83,7 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         bytes32 coreMask;
         bytes32 potBalance;
         bytes32 isCracked;
-        bytes32 winner;
+        bytes32 seedFunded;
     }
 
     struct RaidRecord {
@@ -123,6 +123,7 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         euint16 trapMask;
         euint16 coreMask;
         euint64 potBalance;
+        ebool seedFunded;
     }
 
     uint64 public constant MIN_DURATION = 60;
@@ -144,6 +145,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
     error RaidNotFound(uint256 vaultId, uint256 raidId);
     error RaidDidNotWin();
     error VaultNotPendingAudit(uint256 vaultId);
+    error CreatorCannotRaidArchitectVault();
+    error VaultAlreadyFinalized(uint256 vaultId);
 
     event VaultCreated(
         uint256 indexed vaultId,
@@ -154,7 +157,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         uint64 expiresAt,
         bytes32 trapMaskHandle,
         bytes32 coreMaskHandle,
-        bytes32 potBalanceHandle
+        bytes32 potBalanceHandle,
+        bytes32 seedFundedHandle
     );
 
     event RaidExecuted(
@@ -202,18 +206,10 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
     ) external nonReentrant returns (uint256 vaultId) {
         _validateVaultParams(entryFee, seedPot, duration);
 
-        euint64 actualSeed = _pullConfidentialFee(msg.sender, FHE.asEuint64(seedPot));
-
-        euint16 coreMask = GridMath.innerCoreFromIndex2(FHE.and(FHE.randEuint8(), uint8(3)));
-
-        euint16 t0 = GridMath.bitMaskFromIndex4(FHE.and(FHE.randEuint8(), uint8(15)));
-        euint16 t1 = GridMath.bitMaskFromIndex4(FHE.and(FHE.randEuint8(), uint8(15)));
-        euint16 t2 = GridMath.bitMaskFromIndex4(FHE.and(FHE.randEuint8(), uint8(15)));
-        euint16 t3 = GridMath.bitMaskFromIndex4(FHE.and(FHE.randEuint8(), uint8(15)));
-        euint16 t4 = GridMath.bitMaskFromIndex4(FHE.and(FHE.randEuint8(), uint8(15)));
-
-        euint16 rawTraps = FHE.or(FHE.or(FHE.or(t0, t1), FHE.or(t2, t3)), t4);
-        euint16 trapMask = FHE.and(rawTraps, FHE.not(coreMask));
+        euint64 expectedSeed = FHE.asEuint64(seedPot);
+        euint64 actualSeed = _pullConfidentialFee(msg.sender, expectedSeed);
+        ebool seedFunded = FHE.eq(actualSeed, expectedSeed);
+        (euint16 coreMask, euint16 trapMask) = _generateGenesisBoard();
 
         vaultId = _storeVault(
             NewVaultData({
@@ -224,7 +220,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
                 duration: duration,
                 trapMask: trapMask,
                 coreMask: coreMask,
-                potBalance: actualSeed
+                potBalance: actualSeed,
+                seedFunded: seedFunded
             })
         );
     }
@@ -243,7 +240,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
 
         euint16 coreMask = _importArchitectCore(encCore, inputProof);
         euint16 trapMask = _importArchitectTraps(encTraps, inputProof, coreMask);
-        euint64 actualSeed = _pullConfidentialFee(msg.sender, FHE.asEuint64(seedPot));
+        euint64 expectedSeed = FHE.asEuint64(seedPot);
+        euint64 actualSeed = _pullConfidentialFee(msg.sender, expectedSeed);
+        ebool seedFunded = FHE.eq(actualSeed, expectedSeed);
 
         vaultId = _storeVault(
             NewVaultData({
@@ -254,7 +253,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
                 duration: duration,
                 trapMask: trapMask,
                 coreMask: coreMask,
-                potBalance: actualSeed
+                potBalance: actualSeed,
+                seedFunded: seedFunded
             })
         );
     }
@@ -265,8 +265,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
 
     /// @notice Executes a single-transaction encrypted 4-step raid against an active vault.
     /// @dev Completely branchless over all encrypted values: validates 1-hot orthogonal path from perimeter,
-    ///      checks ERC-7984 silent-zero transfer guard, simulates trap disarming + Aegis Shield absorption,
-    ///      commits mutated `trapMask`, pays jackpot on first crack, and seals selective ACL intel to caller.
+    ///      verifies ERC-7984 silent-zero payment & creator seed solvency, simulates trap disarming + Aegis Shield
+    ///      + Proximity Sonar, atomically refunds late raiders if already cracked or unfunded, pays jackpot on
+    ///      first crack, and seals selective ACL intel to caller.
     function raidVault(
         uint256 vaultId,
         externalEuint16[4] calldata encSteps,
@@ -277,6 +278,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         Vault storage vault = _vaults[vaultId];
         if (vault.status != VaultStatus.ACTIVE) revert VaultNotActive(vaultId);
         if (block.timestamp >= vault.expiresAt) revert VaultExpired(vaultId);
+        if (vault.mode == VaultMode.ARCHITECT && msg.sender == vault.creator) {
+            revert CreatorCannotRaidArchitectVault();
+        }
 
         euint16[4] memory steps;
         for (uint256 k = 0; k < 4; k++) {
@@ -287,15 +291,16 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         (euint64 actualTransferred, ebool paidEnough) = _collectRaidFee(vault, useShield);
         ebool pathValid = _validatePath(steps);
 
+        ebool vaultOpen = FHE.and(vault.seedFunded, FHE.not(vault.isCracked));
         SimResult memory sim = _simulateRaid(
             steps,
             useShield,
-            FHE.and(FHE.and(paidEnough, pathValid), FHE.not(vault.isCracked)),
+            FHE.and(FHE.and(paidEnough, pathValid), vaultOpen),
             vault.trapMask,
             vault.coreMask
         );
 
-        raidId = _commitRaidAndPayout(vaultId, vault, sim, pathValid, actualTransferred);
+        raidId = _commitRaidAndPayout(vaultId, vault, sim, pathValid, actualTransferred, vaultOpen);
     }
 
     // -------------------------------------------------------------------------
@@ -304,6 +309,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
 
     /// @notice Finalizes a winning raid using a KMS public decryption proof of `raid.won`,
     ///         unlocking the vault's encrypted board masks for verifiable fairness audit.
+    /// @dev Also permitted if expiry settled before finalization (when `publicWinner == address(0)`),
+    ///      ensuring expiry can never erase a proven winner's on-chain credit.
     function finalizeCrack(
         uint256 vaultId,
         uint256 raidId,
@@ -312,8 +319,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
     ) external nonReentrant {
         if (vaultId >= vaultCount) revert VaultNotFound(vaultId);
         Vault storage vault = _vaults[vaultId];
-        if (vault.status != VaultStatus.ACTIVE) revert VaultNotActive(vaultId);
+        if (vault.publicWinner != address(0)) revert VaultAlreadyFinalized(vaultId);
         if (raidId >= _vaultRaids[vaultId].length) revert RaidNotFound(vaultId, raidId);
+        if (!clearWon) revert RaidDidNotWin();
 
         RaidRecord storage rec = _vaultRaids[vaultId][raidId];
 
@@ -321,15 +329,15 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         handles[0] = FHE.toBytes32(rec.won);
         FHE.checkSignatures(handles, abi.encode(clearWon), decryptionProof);
 
-        if (!clearWon) revert RaidDidNotWin();
-
-        vault.status = VaultStatus.CRACKED_PENDING_AUDIT;
         vault.publicWinner = rec.raider;
         vault.winningRaidId = raidId;
 
-        FHE.makePubliclyDecryptable(vault.initialTrapMask);
-        FHE.makePubliclyDecryptable(vault.trapMask);
-        FHE.makePubliclyDecryptable(vault.coreMask);
+        if (vault.status == VaultStatus.ACTIVE) {
+            vault.status = VaultStatus.CRACKED_PENDING_AUDIT;
+            FHE.makePubliclyDecryptable(vault.initialTrapMask);
+            FHE.makePubliclyDecryptable(vault.trapMask);
+            FHE.makePubliclyDecryptable(vault.coreMask);
+        }
 
         emit VaultCrackFinalized(vaultId, raidId, rec.raider);
     }
@@ -358,8 +366,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         chip.confidentialTransfer(vault.creator, remainingPot);
     }
 
-    /// @notice Verifies KMS signatures over `[initialTrapMask, trapMask, coreMask]` in exact order
-    ///         and permanently records the provably fair plaintext layout on-chain.
+    /// @notice Verifies KMS signatures over the vault's board masks and permanently records the
+    ///         provably fair plaintext layout on-chain. Deduplicates handles on 0-raid expiries so
+    ///         Zama KMS never receives duplicate ciphertext handles in a batch.
     function verifyVaultAudit(
         uint256 vaultId,
         uint16 clearInitialTraps,
@@ -376,16 +385,31 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
             revert VaultNotPendingAudit(vaultId);
         }
 
-        bytes32[] memory handles = new bytes32[](3);
-        handles[0] = FHE.toBytes32(vault.initialTrapMask);
-        handles[1] = FHE.toBytes32(vault.trapMask);
-        handles[2] = FHE.toBytes32(vault.coreMask);
+        bytes32 hInitial = FHE.toBytes32(vault.initialTrapMask);
+        bytes32 hRemaining = FHE.toBytes32(vault.trapMask);
+        bytes32 hCore = FHE.toBytes32(vault.coreMask);
 
-        FHE.checkSignatures(
-            handles,
-            abi.encode(clearInitialTraps, clearRemainingTraps, clearCore),
-            decryptionProof
-        );
+        if (hInitial == hRemaining) {
+            if (clearInitialTraps != clearRemainingTraps) revert InvalidVaultParams();
+            bytes32[] memory handles2 = new bytes32[](2);
+            handles2[0] = hInitial;
+            handles2[1] = hCore;
+            FHE.checkSignatures(
+                handles2,
+                abi.encode(clearInitialTraps, clearCore),
+                decryptionProof
+            );
+        } else {
+            bytes32[] memory handles3 = new bytes32[](3);
+            handles3[0] = hInitial;
+            handles3[1] = hRemaining;
+            handles3[2] = hCore;
+            FHE.checkSignatures(
+                handles3,
+                abi.encode(clearInitialTraps, clearRemainingTraps, clearCore),
+                decryptionProof
+            );
+        }
 
         vault.revealedInitialTraps = clearInitialTraps;
         vault.revealedRemainingTraps = clearRemainingTraps;
@@ -430,7 +454,7 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
             coreMask: FHE.toBytes32(v.coreMask),
             potBalance: FHE.toBytes32(v.potBalance),
             isCracked: FHE.toBytes32(v.isCracked),
-            winner: FHE.toBytes32(v.winner)
+            seedFunded: FHE.toBytes32(v.seedFunded)
         });
     }
 
@@ -441,11 +465,6 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         if (vaultId >= vaultCount) revert VaultNotFound(vaultId);
         if (raidId >= _vaultRaids[vaultId].length) revert RaidNotFound(vaultId, raidId);
         return _vaultRaids[vaultId][raidId];
-    }
-
-    function getRaidCount(uint256 vaultId) external view returns (uint256) {
-        if (vaultId >= vaultCount) revert VaultNotFound(vaultId);
-        return _vaultRaids[vaultId].length;
     }
 
     function getRaiderVaultRaidIds(
@@ -461,7 +480,7 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
     // -------------------------------------------------------------------------
 
     function _validateVaultParams(uint64 entryFee, uint64 seedPot, uint64 duration) private pure {
-        if (entryFee == 0 || seedPot == 0 || duration < MIN_DURATION || duration > MAX_DURATION) {
+        if (entryFee < 2 || seedPot == 0 || duration < MIN_DURATION || duration > MAX_DURATION) {
             revert InvalidVaultParams();
         }
         // Prevent overflow when computing entryFee + shieldFee (entryFee / 2).
@@ -492,21 +511,27 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         Vault storage vault,
         SimResult memory sim,
         ebool pathValid,
-        euint64 actualTransferred
+        euint64 actualTransferred,
+        ebool vaultOpen
     ) private returns (uint256 raidId) {
         vault.trapMask = sim.updatedTraps;
         FHE.allowThis(vault.trapMask);
 
         euint64 updatedPot = FHE.add(vault.potBalance, actualTransferred);
-        ebool firstWin = FHE.and(sim.won, FHE.not(vault.isCracked));
+        // `sim.won` is already gated by `vaultOpen` (`seedFunded && !isCracked`), so firstWin == sim.won.
+        ebool firstWin = sim.won;
 
         vault.isCracked = FHE.or(vault.isCracked, firstWin);
         FHE.allowThis(vault.isCracked);
 
-        vault.winner = FHE.select(firstWin, FHE.asEaddress(msg.sender), vault.winner);
-        FHE.allowThis(vault.winner);
-
-        euint64 payout = FHE.select(firstWin, updatedPot, FHE.asEuint64(uint64(0)));
+        // Atomically refund `actualTransferred` inside the single confidentialTransfer whenever the vault
+        // was already cracked or unfunded — zero stranded fees, zero honeypot EV, zero extra transfers.
+        euint64 refundIfClosed = FHE.select(
+            vaultOpen,
+            FHE.asEuint64(uint64(0)),
+            actualTransferred
+        );
+        euint64 payout = FHE.select(firstWin, updatedPot, refundIfClosed);
         vault.potBalance = FHE.sub(updatedPot, payout);
         FHE.allowThis(vault.potBalance);
 
@@ -518,13 +543,26 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         chip.confidentialTransfer(msg.sender, payout);
     }
 
+    function _generateGenesisBoard() private returns (euint16 coreMask, euint16 trapMask) {
+        coreMask = GridMath.innerCoreFromIndex2(FHE.randEuint8(4));
+
+        euint16 t0 = GridMath.bitMaskFromIndex4(FHE.randEuint8(16));
+        euint16 t1 = GridMath.bitMaskFromIndex4(FHE.randEuint8(16));
+        euint16 t2 = GridMath.bitMaskFromIndex4(FHE.randEuint8(16));
+        euint16 t3 = GridMath.bitMaskFromIndex4(FHE.randEuint8(16));
+        euint16 t4 = GridMath.bitMaskFromIndex4(FHE.randEuint8(16));
+
+        euint16 rawTraps = FHE.or(FHE.or(FHE.or(t0, t1), FHE.or(t2, t3)), t4);
+        trapMask = FHE.and(rawTraps, FHE.not(coreMask));
+    }
+
     function _importArchitectCore(
         externalEuint16 encCore,
         bytes calldata inputProof
     ) private returns (euint16) {
         euint16 candidateCore = FHE.fromExternal(encCore, inputProof);
         ebool coreValid = FHE.and(GridMath.isOneHot(candidateCore), GridMath.isInner(candidateCore));
-        euint16 fallbackCore = GridMath.innerCoreFromIndex2(FHE.and(FHE.randEuint8(), uint8(3)));
+        euint16 fallbackCore = GridMath.innerCoreFromIndex2(FHE.randEuint8(4));
         return FHE.select(coreValid, candidateCore, fallbackCore);
     }
 
@@ -550,13 +588,16 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         vaultId = vaultCount++;
 
         ebool notCracked = FHE.asEbool(false);
-        eaddress noWinner = FHE.asEaddress(address(0));
+        // Derive a fresh `allowThis`-only ciphertext handle so the creator's ERC-7984 transfer handle
+        // ACL never grants decrypt or disclosure rights over `vault.potBalance` prior to Raid #0.
+        euint64 sealedPot = FHE.add(d.potBalance, FHE.asEuint64(uint64(0)));
 
         FHE.allowThis(d.trapMask);
         FHE.allowThis(d.coreMask);
-        FHE.allowThis(d.potBalance);
+        FHE.allowThis(sealedPot);
         FHE.allowThis(notCracked);
-        FHE.allowThis(noWinner);
+        FHE.allowThis(d.seedFunded);
+        FHE.makePubliclyDecryptable(d.seedFunded);
 
         Vault storage v = _vaults[vaultId];
         v.id = vaultId;
@@ -571,9 +612,9 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
         v.initialTrapMask = d.trapMask;
         v.trapMask = d.trapMask;
         v.coreMask = d.coreMask;
-        v.potBalance = d.potBalance;
+        v.potBalance = sealedPot;
         v.isCracked = notCracked;
-        v.winner = noWinner;
+        v.seedFunded = d.seedFunded;
 
         emit VaultCreated(
             vaultId,
@@ -584,7 +625,8 @@ contract Deadfall is ZamaEthereumConfig, ReentrancyGuard {
             v.expiresAt,
             FHE.toBytes32(d.trapMask),
             FHE.toBytes32(d.coreMask),
-            FHE.toBytes32(d.potBalance)
+            FHE.toBytes32(sealedPot),
+            FHE.toBytes32(d.seedFunded)
         );
     }
 

@@ -1,9 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { DeadfallMark } from "@/components/BrandAssets";
 
+export const metadata: Metadata = {
+  title: "404 · Sector Sealed",
+};
+
 export default function NotFound() {
   return (
-    <main className="flex min-h-[100dvh] flex-col items-center justify-center px-6 text-center">
+    <main
+      id="vault-arena"
+      className="flex min-h-[100dvh] flex-col items-center justify-center px-6 text-center"
+    >
       <div className="chamfer-md flex max-w-md flex-col items-center bg-[#0C1017] p-8 shadow-[0_0_0_1px_rgba(241,244,248,0.1)_inset]">
         <DeadfallMark className="mb-5 h-12 w-12 text-[#F1F4F8]" />
         <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-[#E5A00D] uppercase">
