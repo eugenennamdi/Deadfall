@@ -17,7 +17,7 @@ const CUSTOM_RPC = process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim();
 const DEFAULT_RPCS = [
   "https://ethereum-sepolia-rpc.publicnode.com",
   "https://1rpc.io/sepolia",
-  "https://rpc.sepolia.org",
+  "https://sepolia.drpc.org",
 ];
 const RPC_LIST = Array.from(new Set([...(CUSTOM_RPC ? [CUSTOM_RPC] : []), ...DEFAULT_RPCS]));
 const PRIMARY_RPC = RPC_LIST[0]!;
