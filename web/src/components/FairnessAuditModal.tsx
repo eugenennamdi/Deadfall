@@ -84,6 +84,7 @@ export function FairnessAuditModal({
 
   const auditTx = activity.find((e) => e.kind === "audited")?.txHash;
   const crackTx = activity.find((e) => e.kind === "crackFinalized")?.txHash;
+  const expiryTx = activity.find((e) => e.kind === "expiryTriggered")?.txHash;
 
   async function handleScanRaidsForCrack() {
     if (!vault || !publicClient || vault.raidCount === 0) return;
@@ -402,7 +403,7 @@ export function FairnessAuditModal({
                     )}
                   </div>
 
-                  {(crackTx || auditTx) && (
+                  {(crackTx || expiryTx || auditTx) && (
                     <div className="flex flex-wrap gap-2 text-[10px]">
                       {crackTx && (
                         <a
@@ -412,6 +413,17 @@ export function FairnessAuditModal({
                           className="inline-flex items-center gap-1 rounded-[2px] bg-[#121721] px-2.5 py-1 text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] hover:text-[#E5A00D]"
                         >
                           finalizeCrack Tx
+                          <ArrowSquareOut className="h-3 w-3" />
+                        </a>
+                      )}
+                      {expiryTx && (
+                        <a
+                          href={etherscanTxUrl(expiryTx)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-[2px] bg-[#121721] px-2.5 py-1 text-[#C4CDD8] shadow-[0_0_0_1px_rgba(241,244,248,0.08)_inset] hover:text-[#E5A00D]"
+                        >
+                          triggerExpiryAudit Tx
                           <ArrowSquareOut className="h-3 w-3" />
                         </a>
                       )}

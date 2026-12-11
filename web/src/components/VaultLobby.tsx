@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { ArrowClockwise, Check, Clock } from "@phosphor-icons/react";
-import { DEADFALL_ADDRESS, SEPOLIA_CHAIN_ID, formatDchip } from "@/lib/contracts";
+import { DEADFALL_ADDRESS, SEPOLIA_CHAIN_ID, ZERO_ADDRESS, formatDchip } from "@/lib/contracts";
 import { maskToTiles } from "@/lib/grid";
 import { loadVaultIntel } from "@/lib/storage";
 import { sfx } from "@/lib/sfx";
@@ -83,10 +83,12 @@ export function VaultLobby({
   const nowSec = useNowSec(15_000);
   void intelVersion; // Triggers re-read of localStorage intel counters after decryption
 
+  const isLiveVault = (v: VaultSummaryData) =>
+    v.status === 0 && (nowSec === 0 || v.expiresAt > nowSec);
   const showFilter = playMode === "sepolia" && vaults.length > 5;
   const visibleSepolia = showFilter
     ? vaults.filter((v) =>
-        filter === "active" ? v.status === 0 : filter === "audited" ? v.status !== 0 : true,
+        filter === "active" ? isLiveVault(v) : filter === "audited" ? !isLiveVault(v) : true,
       )
     : vaults;
 
@@ -139,7 +141,12 @@ export function VaultLobby({
             eyebrow: `${String(v.id + 1).padStart(2, "0")} · ${v.mode === 0 ? "Genesis" : "Architect"}`,
             title: getVaultCodename(v.id, v.mode, v.status),
             potLabel: v.status === 0 && v.raidCount > 0 ? `${potFormatted}+` : potFormatted,
-            entryLabel: v.status === 3 ? "Paid Out" : `${formatDchip(v.entryFee)} entry`,
+            entryLabel:
+              v.status === 3
+                ? v.publicWinner.toLowerCase() !== ZERO_ADDRESS
+                  ? "Paid Out"
+                  : "Refunded"
+                : `${formatDchip(v.entryFee)} entry`,
             statusLabel:
               v.status === 3
                 ? "Verified"
@@ -272,8 +279,8 @@ export function VaultLobby({
               {(
                 [
                   { key: "all", label: `All ${vaults.length}` },
-                  { key: "active", label: `Live ${vaults.filter((v) => v.status === 0).length}` },
-                  { key: "audited", label: `Audit ${vaults.filter((v) => v.status !== 0).length}` },
+                  { key: "active", label: `Live ${vaults.filter(isLiveVault).length}` },
+                  { key: "audited", label: `Audit ${vaults.filter((v) => !isLiveVault(v)).length}` },
                 ] as const
               ).map((tab) => (
                 <button

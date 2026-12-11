@@ -48,6 +48,11 @@ assert.equal(
   tilesToMask([1, 4, 6, 9]),
   "Sonar === 0 marks all 4 orthogonal neighbors SAFE",
 );
+assert.equal(
+  getSonarSafeMask({ 0: { count: 0, raidId: 0 } }),
+  tilesToMask([1, 4]),
+  "Adjusted sonar dropping to 0 marks corner orthogonal neighbors SAFE",
+);
 assert.deepEqual(getRemainingCoreCandidates(tilesToMask([5, 6]), tilesToMask([9])), [10]);
 
 // Out-of-order raid decryption must preserve newer sonar readings

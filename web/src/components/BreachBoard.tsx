@@ -280,11 +280,17 @@ export function BreachBoard({
   const simPlaying = simPlayback !== null;
   const isAudited = isSim ? simVault.cracked && !simPlaying : Boolean(vault) && vault!.status === 3;
   const isPendingAudit = !isSim && Boolean(vault) && (vault!.status === 1 || vault!.status === 2);
+  const isCrackedLocally =
+    !isSim && Boolean(vault) && vault!.status === 0 && Boolean(winningDecryptedRaid);
+  const localWinTile = isCrackedLocally
+    ? maskToTiles(localIntel.raids[winningDecryptedRaid!.raidId]?.sonarTile ?? 0)[0]
+    : undefined;
   const canRaid = isSim
     ? !simVault.cracked && !simPlaying
     : Boolean(vault) &&
       vault!.status === 0 &&
       !isExpired &&
+      !isCrackedLocally &&
       !isOwnArchitectVault &&
       breachPhase === 0 &&
       !operator.isPending;
@@ -463,29 +469,22 @@ export function BreachBoard({
       : simVault.sonarMap
     : localIntel.sonarMap;
 
-  const sonarSafeMask = useMemo(
-    () => (isAudited ? 0 : getSonarSafeMask(activeSonarMap)),
-    [isAudited, activeSonarMap],
-  );
-  const sonarFocusNeighbors = useMemo(
-    () =>
-      hoveredSonarTile !== null && !isAudited
-        ? new Set(getOrthogonalNeighbors(hoveredSonarTile))
-        : null,
-    [hoveredSonarTile, isAudited],
-  );
-
   // Adjust each Sonar count for subsequent traps YOU disarmed orthogonally adjacent to it,
   // and flag rival staleness (≤N) whenever other raids executed after that Sonar reading.
-  const totalVaultRaids = isSim ? simVault.raids.length : (vault?.raidCount ?? 0);
+  const totalVaultRaids = isSim
+    ? simPlayback
+      ? Math.max(0, simVault.raids.length - 1)
+      : simVault.raids.length
+    : (vault?.raidCount ?? 0);
   const adjustedSonarMap = useMemo(() => {
     const out: Record<number, { count: number; stale: boolean; raidId: number }> = {};
+    const simRaidsForAdjust = simPlayback ? simVault.raids.slice(0, -1) : simVault.raids;
     for (const [k, reading] of Object.entries(activeSonarMap)) {
       const tile = Number(k);
       const neighbors = getOrthogonalNeighbors(tile);
       let disarmedSinceMask = 0;
       if (isSim) {
-        for (const r of simVault.raids) {
+        for (const r of simRaidsForAdjust) {
           if (!r.isRival && r.raidId > reading.raidId) disarmedSinceMask |= r.intelTraps;
         }
       } else {
@@ -502,7 +501,20 @@ export function BreachBoard({
       out[tile] = { count: adjusted, stale, raidId: reading.raidId };
     }
     return out;
-  }, [activeSonarMap, isSim, simVault.raids, localIntel.raids, totalVaultRaids]);
+  }, [activeSonarMap, isSim, simPlayback, simVault.raids, localIntel.raids, totalVaultRaids]);
+
+  // Compute guaranteed-SAFE neighbors from adjustedSonarMap so traps disarmed down to 0 unlock SAFE immediately.
+  const sonarSafeMask = useMemo(
+    () => (isAudited ? 0 : getSonarSafeMask(adjustedSonarMap)),
+    [isAudited, adjustedSonarMap],
+  );
+  const sonarFocusNeighbors = useMemo(
+    () =>
+      hoveredSonarTile !== null && !isAudited
+        ? new Set(getOrthogonalNeighbors(hoveredSonarTile))
+        : null,
+    [hoveredSonarTile, isAudited],
+  );
 
   if (!isSim && !vault) {
     return (
@@ -584,19 +596,22 @@ export function BreachBoard({
     : vault!.revealedInitialTraps;
   const disarmedAuditMask = isAudited ? revealedInitialMask & ~revealedRemainingMask : 0;
 
-  const remainingCoreTiles = isAudited
-    ? []
-    : getRemainingCoreCandidates(activeSafeIntel, activeTrapIntel);
+  const remainingCoreTiles =
+    isAudited || isCrackedLocally
+      ? []
+      : getRemainingCoreCandidates(activeSafeIntel, activeTrapIntel);
   const coreOddsPct =
     remainingCoreTiles.length > 0 ? Math.round(100 / remainingCoreTiles.length) : 0;
 
   const coreZoneBadgeText = isAudited
     ? "Core Zone"
-    : remainingCoreTiles.length === 1
-      ? "Core Locked · 100%"
-      : remainingCoreTiles.length > 0 && remainingCoreTiles.length < 4
-        ? `Core · ${coreOddsPct}%`
-        : "Core Zone";
+    : isCrackedLocally
+      ? "Core Breached"
+      : remainingCoreTiles.length === 1
+        ? "Core Locked · 100%"
+        : remainingCoreTiles.length > 0 && remainingCoreTiles.length < 4
+          ? `Core · ${coreOddsPct}%`
+          : "Core Zone";
 
   const tacticalCue = isAudited
     ? isSim
@@ -606,17 +621,19 @@ export function BreachBoard({
       : "KMS verified · Open KMS Proof for full audit"
     : isPendingAudit
       ? "Awaiting KMS truth-map verification"
-      : isExpired
-        ? "Heist window closed · Ready to settle"
-        : isOwnArchitectVault
-          ? "Architect mode · Creators cannot raid own vault"
-          : steps.length === 0
-            ? remainingCoreTiles.length === 1
-              ? `Core isolated at ${tileCoord(remainingCoreTiles[0]!)} · Route in to claim!`
-              : "Start on an outer edge → reach the Core Zone"
-            : steps.length < 4
-              ? `Path ${steps.length}/4 · Tap or drag adjacent tiles`
-              : "Path 4/4 locked · Ready to breach";
+      : isCrackedLocally
+        ? `Core breached on Raid #${winningDecryptedRaid!.raidId} · Finalize Audit to publish KMS proof`
+        : isExpired
+          ? "Heist window closed · Ready to settle"
+          : isOwnArchitectVault
+            ? "Architect mode · Creators cannot raid own vault"
+            : steps.length === 0
+              ? remainingCoreTiles.length === 1
+                ? `Core isolated at ${tileCoord(remainingCoreTiles[0]!)} · Route in to claim!`
+                : "Start on an outer edge → reach the Core Zone"
+              : steps.length < 4
+                ? `Path ${steps.length}/4 · Tap or drag adjacent tiles`
+                : "Path 4/4 locked · Ready to breach";
 
   function handleBoardPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (dragActiveRef.current && canRaid) {
@@ -1182,7 +1199,7 @@ export function BreachBoard({
             </div>
             <p
               className={`mt-0.5 truncate font-mono text-[10px] tracking-wider ${
-                remainingCoreTiles.length === 1 && !isAudited
+                (remainingCoreTiles.length === 1 && !isAudited) || isCrackedLocally
                   ? "font-semibold text-[#22B573]"
                   : steps.length === 4
                     ? useShield
@@ -1410,14 +1427,14 @@ export function BreachBoard({
             {/* Recessed 2x2 Core Zone with Docked Top-Edge Probability Pill (never collides with conduits) */}
             <div
               className={`pointer-events-none absolute inset-[25.5%] z-10 border border-dashed transition-colors duration-200 ${
-                remainingCoreTiles.length === 1 && !isAudited
+                (remainingCoreTiles.length === 1 && !isAudited) || isCrackedLocally
                   ? "border-[#22B573]/78 bg-[#22B573]/[0.05]"
                   : "border-[#22B573]/40 bg-[#22B573]/[0.018]"
               }`}
             >
               <span
                 className={`absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[2px] bg-[#07090C]/96 px-1.5 py-0.5 font-mono text-[7.5px] font-semibold tracking-[0.14em] uppercase sm:px-2 sm:text-[8px] ${
-                  remainingCoreTiles.length === 1 && !isAudited
+                  (remainingCoreTiles.length === 1 && !isAudited) || isCrackedLocally
                     ? "text-[#4ADE9D] shadow-[0_0_0_1px_rgba(34,181,115,0.75)_inset]"
                     : "text-[#22B573] shadow-[0_0_0_1px_rgba(34,181,115,0.38)_inset]"
                 }`}
@@ -1539,6 +1556,7 @@ export function BreachBoard({
 
                 const auditCore =
                   (isAudited && (revealedCoreMask & (1 << tile)) !== 0) ||
+                  localWinTile === tile ||
                   simPlayback?.wonTile === tile;
                 const auditArmedTrap = isAudited && (revealedRemainingMask & (1 << tile)) !== 0;
                 const auditDisarmedTrap = isAudited && (disarmedAuditMask & (1 << tile)) !== 0;
@@ -2050,6 +2068,18 @@ export function BreachBoard({
             >
               <Eye weight="bold" className="h-4 w-4" />
               Verify Board On-Chain
+            </button>
+          ) : isCrackedLocally ? (
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                onOpenAudit(winningDecryptedRaid);
+              }}
+              className="chamfer-sm mt-2 flex h-11 w-full items-center justify-center gap-2 bg-[#22B573] font-display text-xs font-bold tracking-[0.16em] text-[#07090C] uppercase shadow-[0_10px_28px_-10px_rgba(34,181,115,0.45)] transition-[transform,background-color] duration-150 hover:bg-[#2BC781] active:scale-[0.98]"
+            >
+              <VaultCoreIcon className="h-4 w-4" />
+              Finalize Audit &amp; Unlock Proof
             </button>
           ) : isExpired ? (
             <button

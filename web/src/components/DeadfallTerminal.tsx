@@ -55,8 +55,11 @@ export function DeadfallTerminal() {
 
   useEffect(() => {
     if (selectedVaultId === null && vaults.length > 0) {
-      const firstActive = vaults.find((v) => v.status === 0);
-      setSelectedVaultId(firstActive ? firstActive.id : vaults[0]!.id);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const firstLive =
+        vaults.find((v) => v.status === 0 && v.expiresAt > nowSec) ??
+        vaults.find((v) => v.status === 0);
+      setSelectedVaultId(firstLive ? firstLive.id : vaults[0]!.id);
     }
   }, [vaults, selectedVaultId]);
 

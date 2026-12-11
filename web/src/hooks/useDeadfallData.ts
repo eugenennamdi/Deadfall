@@ -311,10 +311,29 @@ export function useVaultActivity(vaultId: number | null, enabled = true) {
       const seen = new Set<string>();
 
       const [bsResult, rpcResult] = await Promise.allSettled([
-        fetch(
-          `https://eth-sepolia.blockscout.com/api/v2/addresses/${DEADFALL_ADDRESS}/logs`,
-          { headers: { Accept: "application/json" } },
-        ).then((r) => (r.ok ? (r.json() as Promise<{ items?: BlockscoutLogItem[] }>) : null)),
+        // ponytail: cap at 4 Blockscout pages (~200 logs); upgrade to indexed subgraph if volume exceeds 200 events.
+        (async (): Promise<BlockscoutLogItem[]> => {
+          const all: BlockscoutLogItem[] = [];
+          let params: Record<string, string | number> | null = null;
+          for (let page = 0; page < 4; page++) {
+            const qs = params
+              ? `?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}`
+              : "";
+            const r = await fetch(
+              `https://eth-sepolia.blockscout.com/api/v2/addresses/${DEADFALL_ADDRESS}/logs${qs}`,
+              { headers: { Accept: "application/json" } },
+            );
+            if (!r.ok) break;
+            const json = (await r.json()) as {
+              items?: BlockscoutLogItem[];
+              next_page_params?: Record<string, string | number> | null;
+            };
+            if (json.items?.length) all.push(...json.items);
+            if (!json.next_page_params) break;
+            params = json.next_page_params;
+          }
+          return all;
+        })(),
         (async () => {
           const latest = await publicClient.getBlockNumber();
           const fromBlock = latest > 4_000n ? latest - 4_000n : 0n;
@@ -327,8 +346,8 @@ export function useVaultActivity(vaultId: number | null, enabled = true) {
         })(),
       ]);
 
-      if (bsResult.status === "fulfilled" && bsResult.value?.items) {
-        for (const item of bsResult.value.items) {
+      if (bsResult.status === "fulfilled") {
+        for (const item of bsResult.value) {
           const topics = item.topics.filter((t): t is Hex => Boolean(t));
           if (topics.length === 0) continue;
           try {
